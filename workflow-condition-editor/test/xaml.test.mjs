@@ -189,3 +189,29 @@ test("encodes text the way the designer stores it", () => {
   assert.equal(encodeText("Sales\u00a0Team"), "Sales&#160;Team");
   assert.equal(decodeText(encodeText(`a & b < c > "d", 'e'`)), `a & b < c > "d", 'e'`);
 });
+
+test("reads XAML whose namespaces have spaces, as newer browser parsers require", () => {
+  // Newer Edge/WebView2 parsers reject xmlns values that aren't valid URIs (they contain spaces).
+  const Real = globalThis.DOMParser;
+  globalThis.DOMParser = class StrictParser {
+    parseFromString(text, type) {
+      for (const [, value] of String(text).matchAll(/\sxmlns(?::[\w.-]+)?="([^"]*)"/g)) {
+        if (value.includes(" ")) return new Real().parseFromString("<parsererror>xmlns: not a valid URI</parsererror>", "application/xml");
+      }
+      return new Real().parseFromString(text, type);
+    }
+  };
+  try {
+    const stored = `<?xml version="1.0" encoding="utf-16"?>${SAMPLE}`;
+    const wf = readWorkflow(stored);
+    assert.equal(wf.steps.length, 3);
+    const edits = allConditions(wf).map(({ step, branch, b }) => ({ step, branch, expr: b.expr }));
+    const out = applyEdits(stored, edits);
+    assert.ok(out.startsWith('<?xml version="1.0" encoding="utf-16"?><Activity x:Class='), "declaration and root tag kept");
+    assert.ok(out.includes('xmlns:mva="clr-namespace:Microsoft.VisualBasic.Activities;assembly=System.Activities, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35"'), "namespaces written back as they were");
+    assert.ok(!out.includes("%20"));
+  } finally {
+    globalThis.DOMParser = Real;
+  }
+  assert.equal(canon(applyEdits(`<?xml version="1.0" encoding="utf-16"?>${SAMPLE}`, [])), canon(SAMPLE));
+});

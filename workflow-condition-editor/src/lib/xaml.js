@@ -152,6 +152,35 @@ export function relatedEntityExpr(lookupAttribute, table) {
   return `[InputEntities("related_${lookupAttribute}#${table}")]`;
 }
 
+// ---------------------------------------------------------------- namespaces
+
+/**
+ * Workflow XAML declares CLR namespaces such as
+ *   xmlns:mva="clr-namespace:Microsoft.VisualBasic.Activities;assembly=System.Activities, Version=4.0.0.0, ..."
+ * Those values contain spaces, so they aren't valid URIs. Older browser XML parsers
+ * accepted that; newer ones (Edge and WebView2 from late 2026) refuse the whole
+ * document. So before parsing, spaces in namespace declarations become %20, and the
+ * original text is put back when writing. Returns { text, restore } where restore maps
+ * each changed value back to the original.
+ */
+export function escapeNamespaces(xmlText) {
+  const restore = new Map();
+  const text = String(xmlText).replace(/(\sxmlns(?::[A-Za-z_][\w.-]*)?\s*=\s*)(["'])([^"']*)\2/g, (all, head, quote, value) => {
+    if (!value.includes(" ")) return all;
+    const safe = value.replace(/ /g, "%20");
+    restore.set(safe, value);
+    return `${head}${quote}${safe}${quote}`;
+  });
+  return { text, restore };
+}
+
+export function restoreNamespaces(xmlText, restore) {
+  if (!restore || !restore.size) return xmlText;
+  return String(xmlText).replace(/(\sxmlns(?::[A-Za-z_][\w.-]*)?\s*=\s*)(["'])([^"']*)\2/g, (all, head, quote, value) =>
+    restore.has(value) ? `${head}${quote}${restore.get(value)}${quote}` : all,
+  );
+}
+
 // ---------------------------------------------------------------- reading
 
 /**
@@ -165,13 +194,14 @@ export function relatedEntityExpr(lookupAttribute, table) {
  *         "unsupported" (shown read-only, with reason)
  */
 export function readWorkflow(xaml) {
-  const text = String(xaml ?? "").replace(/^\uFEFF/, "");
-  if (!text.trim()) throw new Error("Dataverse returned an empty definition for this workflow, so there's nothing to edit.");
+  const original = String(xaml ?? "").replace(/^\uFEFF/, "");
+  if (!original.trim()) throw new Error("Dataverse returned an empty definition for this workflow, so there's nothing to edit.");
+  const { text, restore } = escapeNamespaces(original);
   const doc = new DOMParser().parseFromString(text, "application/xml");
   const error = doc.getElementsByTagName("parsererror")[0];
   if (error) {
     const detail = (error.textContent || "").replace(/\s+/g, " ").trim().slice(0, 240);
-    throw new Error(`The workflow definition isn't valid XAML (${text.length} characters, starting "${text.slice(0, 40)}"). The parser said: ${detail}`);
+    throw new Error(`The workflow definition isn't valid XAML (${original.length} characters, starting "${original.slice(0, 40)}"). The parser said: ${detail}`);
   }
   if (!doc.documentElement || doc.documentElement.localName !== "Activity") {
     throw new Error(`The workflow definition isn't classic workflow XAML: its root element is <${doc.documentElement ? doc.documentElement.nodeName : "none"}>, not <Activity>.`);
@@ -183,7 +213,7 @@ export function readWorkflow(xaml) {
   const steps = [];
   const all = Array.from(doc.getElementsByTagNameNS("*", "ActivityReference")).filter((el) => activityName(el) === "ConditionSequence");
   all.forEach((element, index) => steps.push(readStep(element, index)));
-  return { doc, steps, editable: !problem, problem };
+  return { doc, steps, editable: !problem, problem, restore };
 }
 
 function readStep(element, index) {
@@ -562,7 +592,7 @@ export function applyEdits(xaml, edits) {
     if (!b) throw new Error("A condition you edited is no longer in the workflow.");
     replaceBranchCondition(s, b, expr);
   }
-  const out = keepRootTag(xaml, writeWorkflow(wf.doc));
+  const out = keepDeclaration(xaml, restoreNamespaces(keepRootTag(xaml, writeWorkflow(wf.doc)), wf.restore));
   const check = readWorkflow(out);
   for (const { step, branch, expr } of edits) {
     const b = check.steps[step] && check.steps[step].branches[branch];
@@ -583,6 +613,12 @@ function keepRootTag(original, out) {
   const tag = /<Activity\b[^<>]*>/;
   const before = tag.exec(String(original));
   return before && tag.test(out) ? out.replace(tag, () => before[0]) : out;
+}
+
+/** Keeps the original <?xml ...?> declaration (Dataverse stores one), which the serializer drops. */
+function keepDeclaration(original, out) {
+  const decl = /^\uFEFF?(<\?xml[^?]*\?>)/.exec(String(original));
+  return decl && !out.startsWith("<?xml") ? decl[1] + out : out;
 }
 
 /** Comparable form of an expression: binary tree, defaults filled in. */

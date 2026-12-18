@@ -9,48 +9,53 @@
 </head>
 <body>
   <main id="app" aria-busy="true">
-    <header>
-      <h1 id="title">Workflow conditions</h1>
-      <p id="subtitle" class="muted"></p>
+    <header class="bar">
+      <div class="heading">
+        <h1 id="title">Workflow conditions</h1>
+        <p id="subtitle" class="meta"></p>
+      </div>
+      <div id="header-actions" class="tools" hidden>
+        <button id="download" type="button" class="quiet">Download original XAML</button>
+        <button id="other" type="button" class="quiet">Open another workflow</button>
+      </div>
     </header>
 
-    <section id="picker" hidden>
-      <label for="workflow-filter">Find a classic workflow</label>
-      <input id="workflow-filter" type="search" placeholder="Type part of the name" autocomplete="off">
-      <select id="workflow-list" size="12" aria-label="Classic workflows"></select>
-      <div class="actions">
-        <button id="open" type="button" class="primary">Open</button>
-      </div>
+    <section id="picker" class="sheet" hidden>
+      <h2>Pick a classic workflow</h2>
+      <p class="hint">Only classic background and real-time workflows are listed. Dialogs, actions and business rules aren't.</p>
+      <input id="workflow-filter" type="search" placeholder="Search by name or table" autocomplete="off" aria-label="Search workflows">
+      <ul id="workflow-list" class="picks" aria-label="Classic workflows"></ul>
     </section>
 
-    <section id="editor" hidden>
-      <p id="notice" class="notice" hidden></p>
+    <div id="editor" class="layout" hidden>
+      <p id="notice" class="notice" role="note" hidden></p>
 
-      <section class="card" aria-labelledby="trigger-heading">
+      <section class="panel trigger" aria-labelledby="trigger-heading">
         <h2 id="trigger-heading">Start when</h2>
-        <p id="trigger-other" class="muted small"></p>
-        <label class="choice"><input id="trigger-on" type="checkbox"> <span>Record fields change</span></label>
+        <p id="trigger-other" class="hint"></p>
+        <label class="switch"><input id="trigger-on" type="checkbox"> <span>Record fields change</span></label>
         <div id="trigger-fields" hidden>
-          <p id="trigger-summary" class="small"></p>
-          <input id="trigger-filter" type="search" placeholder="Filter columns" autocomplete="off" aria-label="Filter columns">
-          <div id="trigger-list" class="checklist" role="group" aria-label="Columns that start the workflow"></div>
+          <p id="trigger-summary" class="hint"></p>
+          <div id="trigger-chosen" class="chips" aria-label="Columns that start the workflow"></div>
+          <input id="trigger-filter" type="search" placeholder="Find a column" autocomplete="off" aria-label="Find a column">
+          <div id="trigger-list" class="columns" role="group" aria-label="All columns"></div>
         </div>
       </section>
 
-      <section class="card" aria-labelledby="conditions-heading">
-        <h2 id="conditions-heading">Conditions</h2>
+      <section class="conditions" aria-labelledby="conditions-heading">
+        <h2 id="conditions-heading" class="visually-hidden">Conditions</h2>
         <div id="steps"></div>
       </section>
+    </div>
 
-      <div class="actions sticky">
+    <footer id="savebar" class="savebar">
+      <p id="status" role="status" aria-live="polite"></p>
+      <div id="save-tools" class="tools" hidden>
+        <span id="pending" class="pending"></span>
+        <button id="discard" type="button" class="quiet" disabled>Discard changes</button>
         <button id="save" type="button" class="primary" disabled>Save</button>
-        <button id="discard" type="button" disabled>Discard changes</button>
-        <button id="download" type="button">Download original XAML</button>
-        <button id="other" type="button" class="link">Open another workflow</button>
       </div>
-    </section>
-
-    <p id="status" role="status" aria-live="polite"></p>
+    </footer>
   </main>
 </body>
 </html>

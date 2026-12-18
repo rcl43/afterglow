@@ -14,19 +14,22 @@ const ui = {
   app: $("app"),
   title: $("title"),
   subtitle: $("subtitle"),
+  headerActions: $("header-actions"),
   picker: $("picker"),
   filter: $("workflow-filter"),
   list: $("workflow-list"),
-  open: $("open"),
   editor: $("editor"),
   notice: $("notice"),
   triggerOther: $("trigger-other"),
   triggerOn: $("trigger-on"),
   triggerFields: $("trigger-fields"),
   triggerSummary: $("trigger-summary"),
+  triggerChosen: $("trigger-chosen"),
   triggerFilter: $("trigger-filter"),
   triggerList: $("trigger-list"),
   steps: $("steps"),
+  saveTools: $("save-tools"),
+  pending: $("pending"),
   save: $("save"),
   discard: $("discard"),
   download: $("download"),
@@ -40,30 +43,78 @@ const state = {
   wf: null, // readWorkflow(row.xaml)
   primary: null, // tableMetadata(primary table)
   tables: new Map(), // logical name -> metadata (loaded)
-  work: new Map(), // "step:branch" -> { root, original }
+  work: new Map(), // "step:branch" -> { root, original, changed }
   trigger: [], // column names
   dirty: false,
   busy: false,
 };
 
+// ---------------------------------------------------------------- small DOM helper
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (k in node) node[k] = v;
+    else node.setAttribute(k, v);
+  }
+  for (const c of children) if (c !== null && c !== undefined && c !== false) node.append(c);
+  return node;
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+/** A small padlock, for parts that are shown but not edited. */
+function lockIcon() {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("width", "14");
+  svg.setAttribute("height", "14");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("fill", "currentColor");
+  path.setAttribute("d", "M8 1.5a3 3 0 0 0-3 3V6H4a1 1 0 0 0-1 1v6.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-1V4.5a3 3 0 0 0-3-3Zm-2 3a2 2 0 1 1 4 0V6H6V4.5Z");
+  svg.append(path);
+  return svg;
+}
+
 // ---------------------------------------------------------------- status and busy
 
-function setStatus(text, isError = false) {
+function setStatus(text, tone = "") {
   ui.status.textContent = text || "";
-  ui.status.classList.toggle("error", Boolean(isError));
+  ui.status.classList.toggle("error", tone === "error" || tone === true);
+  ui.status.classList.toggle("done", tone === "done");
 }
 
 function setBusy(busy, text) {
   state.busy = busy;
   ui.app.setAttribute("aria-busy", String(busy));
-  for (const b of [ui.save, ui.discard, ui.open]) b.disabled = busy || ((b === ui.save || b === ui.discard) && !state.dirty);
+  ui.save.disabled = busy || !state.dirty;
+  ui.discard.disabled = busy || !state.dirty;
   if (text !== undefined) setStatus(text);
+}
+
+function pendingCount() {
+  let n = 0;
+  for (const w of state.work.values()) if (w.changed) n += 1;
+  if (state.row && !sameTriggerList(state.trigger.join(","), state.row.triggeronupdateattributelist)) n += 1;
+  return n;
 }
 
 function markDirty() {
   state.dirty = true;
   ui.save.disabled = state.busy;
   ui.discard.disabled = state.busy;
+  const n = pendingCount();
+  ui.pending.textContent = n ? `${n} unsaved ${n === 1 ? "change" : "changes"}` : "";
+}
+
+function clearDirty() {
+  state.dirty = false;
+  ui.pending.textContent = "";
+  ui.save.disabled = true;
+  ui.discard.disabled = true;
 }
 
 async function guarded(task) {
@@ -72,7 +123,7 @@ async function guarded(task) {
     await task();
   } catch (error) {
     setBusy(false);
-    setStatus(error && error.message ? error.message : String(error), true);
+    setStatus(error && error.message ? error.message : String(error), "error");
   }
 }
 
@@ -84,40 +135,58 @@ window.addEventListener("beforeunload", (event) => {
 
 async function showPicker() {
   ui.editor.hidden = true;
+  ui.headerActions.hidden = true;
+  ui.saveTools.hidden = true;
   ui.picker.hidden = false;
   ui.title.textContent = "Workflow conditions";
-  ui.subtitle.textContent = "Edit the conditions and trigger fields of a classic workflow.";
+  ui.subtitle.replaceChildren(el("span", {}, "Edit the conditions and trigger fields of a classic workflow."));
   if (!state.workflows.length) {
     setBusy(true, "Loading classic workflows…");
     state.workflows = await listWorkflows();
-    setBusy(false, state.workflows.length ? "" : "You can't see any classic workflows in this environment.");
+    setBusy(false, "");
   }
   fillPicker();
   ui.filter.focus();
 }
 
+function statusPill(statecode) {
+  return statecode === 1 ? el("span", { class: "pill on" }, "Activated") : el("span", { class: "pill" }, "Draft");
+}
+
 function fillPicker() {
   const text = ui.filter.value.trim().toLowerCase();
-  ui.list.replaceChildren();
-  for (const w of state.workflows) {
-    if (text && !`${w.name} ${w.primaryentity}`.toLowerCase().includes(text)) continue;
-    const status = w.statecode === 1 ? "Activated" : "Draft";
-    const mode = w.mode === 1 ? ", real-time" : "";
-    ui.list.append(new Option(`${w.name} (${w.primaryentity}, ${status}${mode})`, w.workflowid));
+  const rows = state.workflows.filter((w) => !text || `${w.name} ${w.primaryentity}`.toLowerCase().includes(text));
+  ui.list.replaceChildren(
+    ...rows.map((w) =>
+      el(
+        "li",
+        {},
+        el(
+          "button",
+          { type: "button", onclick: () => guarded(() => openWorkflow(w.workflowid)) },
+          el("span", { class: "name" }, w.name),
+          el("span", { class: "table" }, `${w.primaryentity}${w.mode === 1 ? " · real-time" : ""}`),
+          statusPill(w.statecode),
+        ),
+      ),
+    ),
+  );
+  if (!rows.length) {
+    ui.list.append(el("li", { class: "empty" }, state.workflows.length ? "No workflows match." : "You can't see any classic workflows in this environment."));
   }
-  if (ui.list.options.length) ui.list.selectedIndex = 0;
 }
 
 ui.filter.addEventListener("input", fillPicker);
-ui.open.addEventListener("click", () => guarded(() => openWorkflow(ui.list.value)));
-ui.list.addEventListener("dblclick", () => guarded(() => openWorkflow(ui.list.value)));
-ui.list.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") guarded(() => openWorkflow(ui.list.value));
+ui.filter.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    const first = ui.list.querySelector("button");
+    if (first) first.click();
+  }
 });
 ui.other.addEventListener("click", () =>
   guarded(async () => {
     if (state.dirty) {
-      setStatus("Save or discard your changes first.", true);
+      setStatus("Save or discard your changes first.", "error");
       return;
     }
     await showPicker();
@@ -146,17 +215,22 @@ async function openWorkflow(id) {
   wf.steps.forEach((step, s) =>
     step.branches.forEach((branch, b) => {
       if (branch.kind === "condition" || branch.kind === "empty") {
-        state.work.set(`${s}:${b}`, { original: branch.expr, root: toUi(branch.expr) });
+        state.work.set(`${s}:${b}`, { original: branch.expr, root: toUi(branch.expr), changed: false });
       }
     }),
   );
-  state.dirty = false;
+  clearDirty();
 
   ui.picker.hidden = true;
   ui.editor.hidden = false;
+  ui.headerActions.hidden = false;
+  ui.saveTools.hidden = false;
   ui.title.textContent = row.name;
-  const status = row.statecode === 1 ? "Activated" : "Draft";
-  ui.subtitle.textContent = `${primary.displayName} · ${status} · ${row.mode === 1 ? "Real-time" : "Background"}`;
+  ui.subtitle.replaceChildren(
+    el("span", { class: "pill" }, primary.displayName),
+    statusPill(row.statecode),
+    el("span", { class: "pill" }, row.mode === 1 ? "Real-time" : "Background"),
+  );
   showNotice();
   renderTrigger();
   renderSteps();
@@ -202,53 +276,63 @@ async function loadTables(names) {
 
 // ---------------------------------------------------------------- trigger fields
 
+function setTrigger(list) {
+  state.trigger = list;
+  markDirty();
+  renderTrigger();
+}
+
 function renderTrigger() {
   const { row, primary } = state;
   const others = [];
-  if (row.triggeroncreate) others.push("Record is created");
-  if (row.triggerondelete) others.push("Record is deleted");
-  ui.triggerOther.textContent = others.length ? `Also starts when: ${others.join(", ")} (change these in the classic designer).` : "";
-  ui.triggerOn.checked = state.trigger.length > 0;
+  if (row.triggeroncreate) others.push("a record is created");
+  if (row.triggerondelete) others.push("a record is deleted");
+  ui.triggerOther.textContent = others.length ? `Also starts when ${others.join(" or ")}. Change that in the classic designer.` : "";
+  ui.triggerOther.hidden = !others.length;
+  ui.triggerOn.checked = state.trigger.length > 0 || !ui.triggerFields.hidden;
   ui.triggerFields.hidden = !ui.triggerOn.checked;
-  renderTriggerList();
+
+  ui.triggerChosen.replaceChildren(
+    ...state.trigger.map((name) => {
+      const c = primary.column(name);
+      const label = c ? c.label : name;
+      return el(
+        "span",
+        { class: "chip", title: name },
+        el("span", {}, label),
+        el("button", { type: "button", "aria-label": `Remove ${label}`, textContent: "✕", onclick: () => setTrigger(state.trigger.filter((n) => n !== name)) }),
+      );
+    }),
+  );
 
   const unknown = state.trigger.filter((n) => !primary.column(n));
+  const n = state.trigger.length;
   ui.triggerSummary.textContent =
-    (state.trigger.length ? `Starts when any of these ${state.trigger.length} columns change.` : "Pick at least one column.") +
+    (n ? `Starts when ${n === 1 ? "this column changes" : `any of these ${n} columns change`}.` : "Pick at least one column.") +
     (unknown.length ? ` Not found in ${primary.displayName}: ${unknown.join(", ")}.` : "");
+  renderTriggerList();
 }
 
 function renderTriggerList() {
   const text = ui.triggerFilter.value.trim().toLowerCase();
   const chosen = new Set(state.trigger);
-  const columns = state.primary.columns.filter((c) => !c.attributeOf && c.attributeType !== "Virtual" && c.attributeType !== "Uniqueidentifier" && (c.validForUpdate || chosen.has(c.name)));
+  const columns = state.primary.columns.filter(
+    (c) => !c.attributeOf && c.attributeType !== "Virtual" && c.attributeType !== "Uniqueidentifier" && (c.validForUpdate || chosen.has(c.name)),
+  );
   ui.triggerList.replaceChildren();
-  // Checked columns first, then the rest.
-  const sorted = [...columns.filter((c) => chosen.has(c.name)), ...columns.filter((c) => !chosen.has(c.name))];
-  for (const c of sorted) {
+  for (const c of columns) {
     if (text && !`${c.label} ${c.name}`.toLowerCase().includes(text)) continue;
-    const label = document.createElement("label");
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    box.checked = chosen.has(c.name);
-    box.addEventListener("change", () => {
-      state.trigger = box.checked ? [...state.trigger, c.name] : state.trigger.filter((n) => n !== c.name);
-      markDirty();
-      renderTrigger();
-    });
-    const name = document.createElement("span");
-    name.className = "name";
-    name.textContent = c.name;
-    label.append(box, ` ${c.label} `, name);
-    ui.triggerList.append(label);
+    const box = el("input", { type: "checkbox", checked: chosen.has(c.name) });
+    box.addEventListener("change", () => setTrigger(box.checked ? [...state.trigger, c.name] : state.trigger.filter((n) => n !== c.name)));
+    ui.triggerList.append(el("label", {}, box, el("span", {}, c.label), el("span", { class: "name" }, c.name)));
   }
+  if (!ui.triggerList.childNodes.length) ui.triggerList.append(el("p", { class: "empty" }, "No columns match."));
 }
 
 ui.triggerOn.addEventListener("change", () => {
-  if (!ui.triggerOn.checked) state.trigger = [];
   ui.triggerFields.hidden = !ui.triggerOn.checked;
-  markDirty();
-  renderTrigger();
+  if (!ui.triggerOn.checked) setTrigger([]);
+  else renderTrigger();
 });
 ui.triggerFilter.addEventListener("input", renderTriggerList);
 
@@ -317,48 +401,51 @@ function fieldOf(clause) {
 
 // ---------------------------------------------------------------- rendering conditions
 
-function el(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k === "class") node.className = v;
-    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
-    else if (k in node) node[k] = v;
-    else node.setAttribute(k, v);
-  }
-  for (const c of children) if (c !== null && c !== undefined) node.append(c);
-  return node;
-}
-
 function renderSteps() {
   ui.steps.replaceChildren();
   if (!state.wf.steps.length) {
-    ui.steps.append(el("p", { class: "muted" }, "This workflow has no check or wait conditions."));
+    ui.steps.append(el("section", { class: "step" }, el("p", { class: "hint" }, "This workflow has no check or wait conditions.")));
     return;
   }
   state.wf.steps.forEach((step, s) => {
-    const box = el("div", { class: "step" });
-    box.append(
-      el("div", { class: "step-title" }, el("h3", {}, step.label || (step.wait ? "Wait condition" : "Check condition")), el("span", { class: "tag" }, step.wait ? "Wait" : "Check")),
-    );
+    const branches = el("div", { class: "branches" });
     let conditionIndex = 0;
     step.branches.forEach((branch, b) => {
-      const head = branchTitle(step, branch, conditionIndex);
-      if (branch.kind === "condition" || branch.kind === "empty" || branch.kind === "unsupported") conditionIndex += 1;
-      const wrap = el("div", { class: "branch" }, el("div", { class: "branch-head" }, head));
+      const title = branchTitle(step, branch, conditionIndex);
+      if (branch.kind !== "otherwise" && branch.kind !== "timeout") conditionIndex += 1;
       const work = state.work.get(`${s}:${b}`);
-      if (work && state.wf.editable) {
-        wrap.append(renderGroup(work.root, work, true));
-      } else if (work) {
-        wrap.append(el("p", { class: "readonly" }, summarize(work.original)));
-      } else if (branch.kind === "otherwise") {
-        wrap.append(el("p", { class: "readonly" }, "Runs when none of the conditions above are true."));
-      } else {
-        wrap.append(el("p", { class: "readonly" }, `${branch.reason} It is left exactly as it is.`));
-      }
-      box.append(wrap);
+      let body;
+      if (work && state.wf.editable) body = renderGroup(work.root, work, true);
+      else if (work) body = readonly(summarize(work.original));
+      else if (branch.kind === "otherwise") body = el("p", { class: "hint" }, "Runs when none of the conditions above are true.");
+      else body = readonly(`${branch.reason} It is left exactly as it is.`);
+      branches.append(
+        el(
+          "div",
+          { class: `branch${work && work.changed ? " edited" : ""}` },
+          el("div", { class: "branch-label" }, el("span", {}, title), work && work.changed ? el("span", { class: "edited-tag" }, "Edited") : null),
+          body,
+        ),
+      );
     });
-    ui.steps.append(box);
+    ui.steps.append(
+      el(
+        "section",
+        { class: "step", "aria-label": step.label || "Condition" },
+        el(
+          "div",
+          { class: "step-head" },
+          el("span", { class: `kind${step.wait ? " wait" : ""}` }, step.wait ? "Wait condition" : "Check condition"),
+          el("h3", {}, step.label || "Untitled step"),
+        ),
+        branches,
+      ),
+    );
   });
+}
+
+function readonly(text) {
+  return el("p", { class: "readonly" }, lockIcon(), el("span", {}, text));
 }
 
 function branchTitle(step, branch, n) {
@@ -370,10 +457,10 @@ function branchTitle(step, branch, n) {
 
 function summarize(expr) {
   if (!expr) return "No condition yet.";
-  if (expr.type === "group") return expr.items.map((i) => (i.type === "group" ? `(${summarize(i)})` : summarize(i))).join(` ${expr.op.toUpperCase()} `);
+  if (expr.type === "group") return expr.items.map((i) => (i.type === "group" ? `(${summarize(i)})` : summarize(i))).join(` ${expr.op.toLowerCase()} `);
   const field = fieldOf(expr);
   const values = expr.values.map(valueLabel(field)).join(", ");
-  return `${entityLabel(expr.entity)}: ${field ? field.label : expr.attribute} ${operatorLabel(expr.operator)}${values ? ` ${values}` : ""}`;
+  return `${entityLabel(expr.entity)}: ${field ? field.label : expr.attribute} ${operatorLabel(expr.operator).toLowerCase()}${values ? ` ${values}` : ""}`;
 }
 
 /** Text for a value; another field shows as "the value of <field> (<table>)". */
@@ -397,41 +484,50 @@ function entityLabel(expr) {
 }
 
 function renderGroup(group, work, isRoot) {
-  const box = el("div", { class: `group${isRoot ? "" : " nested"}` });
-  const head = el("div", { class: "group-head" });
+  const box = el("div", { class: isRoot ? "group" : `group nested ${group.op.toLowerCase()}` });
   if (group.items.length > 1 || !isRoot) {
-    const op = el("select", { "aria-label": "Join conditions with" }, new Option("All of these (AND)", "And"), new Option("Any of these (OR)", "Or"));
+    const op = el("select", { "aria-label": "How rows combine" }, new Option("all", "And"), new Option("any", "Or"));
     op.value = group.op;
     op.addEventListener("change", () => {
       group.op = op.value;
-      changed(work);
+      changed(work, true);
     });
-    head.append(op);
-  }
-  if (!isRoot) {
-    head.append(
-      el("button", {
-        type: "button",
-        class: "link",
-        textContent: "Remove group",
-        onclick: () => {
-          removeNode(work.root, group);
-          changed(work, true);
-        },
-      }),
+    box.append(
+      el(
+        "div",
+        { class: "group-head" },
+        el("span", {}, "Match"),
+        op,
+        el("span", {}, "of these"),
+        el("span", { class: "spacer" }),
+        isRoot
+          ? null
+          : el("button", {
+              type: "button",
+              class: "quiet",
+              textContent: "Remove group",
+              onclick: () => {
+                removeNode(work.root, group);
+                changed(work, true);
+              },
+            }),
+      ),
     );
   }
-  if (head.childNodes.length) box.append(head);
-  if (isRoot && !group.items.length) box.append(el("p", { class: "readonly" }, "No condition yet. Add a row to define one."));
-  for (const item of group.items) box.append(item.type === "group" ? renderGroup(item, work, false) : renderClause(item, work));
+  if (isRoot && !group.items.length) box.append(el("p", { class: "hint" }, "No condition yet. Add a row to define one."));
+  group.items.forEach((item, i) => {
+    if (i > 0) box.append(el("span", { class: `join ${group.op.toLowerCase()}`, "aria-hidden": "true" }, group.op === "And" ? "and" : "or"));
+    box.append(item.type === "group" ? renderGroup(item, work, false) : renderClause(item, work));
+  });
   box.append(
     el(
       "div",
-      { class: "actions" },
-      el("button", { type: "button", textContent: "Add row", onclick: () => addClause(group, work) }),
+      { class: "row-actions" },
+      el("button", { type: "button", class: "add", textContent: "+ Add row", onclick: () => addClause(group, work) }),
       el("button", {
         type: "button",
-        textContent: "Add group",
+        class: "add",
+        textContent: "+ Add group",
         onclick: () => {
           group.items.push({ type: "group", op: group.op === "And" ? "Or" : "And", nested: true, items: [newClause()] });
           changed(work, true);
@@ -462,13 +558,32 @@ function removeNode(group, target) {
 
 /** Marks the branch changed and, for structural changes, redraws. */
 function changed(work, redraw = false) {
+  const first = !work.changed;
   work.changed = true;
   markDirty();
-  if (redraw) renderSteps();
+  if (redraw || first) renderStepsKeepFocus();
+}
+
+/** Redraws, then puts focus back on the control that had it (same position in the page). */
+function renderStepsKeepFocus() {
+  const active = document.activeElement;
+  const all = [...ui.steps.querySelectorAll("input, select, button")];
+  const index = all.indexOf(active);
+  renderSteps();
+  if (index >= 0) {
+    const again = [...ui.steps.querySelectorAll("input, select, button")][index];
+    if (again && again.tagName === active.tagName) {
+      again.focus();
+      if (again.tagName === "INPUT" && active.value !== undefined && typeof again.setSelectionRange === "function" && again.type === "text") {
+        const end = again.value.length;
+        again.setSelectionRange(end, end);
+      }
+    }
+  }
 }
 
 function renderClause(clause, work) {
-  const row = el("div", { class: "clause" });
+  const row = el("div", { class: `clause${clause.error ? " invalid" : ""}` });
   const meta = state.tables.get(clause.table);
   const field = fieldOf(clause);
   const kind = field ? fieldKind(field.attributeType) : null;
@@ -502,26 +617,24 @@ function renderClause(clause, work) {
     changed(work, true);
   });
 
-  row.append(entity, fieldSelect);
+  // Operator.
+  const op = el("select", { class: "op", "aria-label": "Operator", disabled: !clause.attribute, title: clause.operator ? operatorLabel(clause.operator) : "" });
+  if (clause.attribute) for (const o of operatorsFor(kind, clause.operator)) op.append(new Option(operatorLabel(o), o));
+  else op.append(new Option("Operator", ""));
+  op.value = clause.operator;
+  op.addEventListener("change", () => {
+    const before = valueCount(clause.operator, kind);
+    clause.operator = op.value;
+    clause.touched = true;
+    if (valueCount(op.value, kind) === "none") clause.inputs = [];
+    changed(work, before !== valueCount(op.value, kind));
+  });
 
-  if (clause.attribute) {
-    const op = el("select", { "aria-label": "Operator" });
-    for (const o of operatorsFor(kind, clause.operator)) op.append(new Option(operatorLabel(o), o));
-    op.value = clause.operator;
-    op.addEventListener("change", () => {
-      const before = valueCount(clause.operator, kind);
-      clause.operator = op.value;
-      clause.touched = true;
-      if (valueCount(op.value, kind) === "none") clause.inputs = [];
-      changed(work, before !== valueCount(op.value, kind));
-    });
-    row.append(op, renderValues(clause, work, field, kind));
-  }
-
+  row.append(entity, fieldSelect, op, clause.attribute ? renderValues(clause, work, field, kind) : el("span", { class: "values" }));
   row.append(
     el("button", {
       type: "button",
-      class: "icon",
+      class: "remove",
       title: "Remove this row",
       "aria-label": "Remove this row",
       textContent: "✕",
@@ -535,6 +648,10 @@ function renderClause(clause, work) {
   return row;
 }
 
+function chip(label, onRemove) {
+  return el("span", { class: "chip" }, el("span", {}, label), el("button", { type: "button", "aria-label": `Remove ${label}`, textContent: "✕", onclick: onRemove }));
+}
+
 function renderValues(clause, work, field, kind) {
   const box = el("span", { class: "values" });
   const count = valueCount(clause.operator, kind);
@@ -542,7 +659,7 @@ function renderValues(clause, work, field, kind) {
 
   // Comparisons with another field are kept as they are until the row is changed.
   if (!clause.touched && clause.values.some((v) => v.kind === "field")) {
-    box.append(el("span", { class: "readonly", title: "Compares with another field. Change the row to compare with a value instead." }, clause.values.map(valueLabel(field)).join(", ")));
+    box.append(el("span", { class: "fixed", title: "Compares with another field. Change the row to compare with a value instead." }, clause.values.map(valueLabel(field)).join(", ")));
     return box;
   }
 
@@ -552,13 +669,31 @@ function renderValues(clause, work, field, kind) {
   };
 
   if (kind === "option" || kind === "boolean") {
-    const select = el("select", { multiple: count === "many", "aria-label": "Value" });
-    if (count !== "many") select.append(new Option("Select a value", ""));
-    for (const o of (field && field.options) || []) select.append(new Option(o.label, String(o.value)));
-    const chosen = new Set(clause.inputs.map(String));
-    for (const o of select.options) o.selected = chosen.has(o.value);
+    const options = (field && field.options) || [];
+    if (count === "many") {
+      const chosen = clause.inputs.map(String);
+      for (const v of chosen) {
+        const o = options.find((x) => String(x.value) === v);
+        box.append(chip(o ? o.label : v, () => {
+          clause.inputs = clause.inputs.filter((x) => String(x) !== v);
+          touch(true);
+        }));
+      }
+      const add = el("select", { "aria-label": "Add a value" }, new Option(chosen.length ? "Add another" : "Select values", ""));
+      for (const o of options) if (!chosen.includes(String(o.value))) add.append(new Option(o.label, String(o.value)));
+      add.addEventListener("change", () => {
+        if (!add.value) return;
+        clause.inputs = [...chosen, add.value];
+        touch(true);
+      });
+      if (add.options.length > 1) box.append(add);
+      return box;
+    }
+    const select = el("select", { "aria-label": "Value" }, new Option("Select a value", ""));
+    for (const o of options) select.append(new Option(o.label, String(o.value)));
+    select.value = clause.inputs[0] !== undefined ? String(clause.inputs[0]) : "";
     select.addEventListener("change", () => {
-      clause.inputs = [...select.selectedOptions].map((o) => o.value).filter(Boolean);
+      clause.inputs = select.value ? [select.value] : [];
       touch();
     });
     box.append(select);
@@ -568,27 +703,19 @@ function renderValues(clause, work, field, kind) {
   if (kind === "lookup") {
     for (const v of clause.inputs) {
       if (!v) continue;
+      box.append(chip(v.name || v.id, () => {
+        clause.inputs = clause.inputs.filter((x) => x !== v);
+        touch(true);
+      }));
+    }
+    if (count === "many" || !clause.inputs.length) {
       box.append(
-        el(
-          "span",
-          { class: "chip" },
-          v.name || v.id,
-          el("button", {
-            type: "button",
-            "aria-label": `Remove ${v.name || v.id}`,
-            textContent: "✕",
-            onclick: () => {
-              clause.inputs = clause.inputs.filter((x) => x !== v);
-              touch(true);
-            },
-          }),
-        ),
+        lookupSearch(field, clause.inputs.find(Boolean)?.table, (record) => {
+          clause.inputs = count === "many" ? [...clause.inputs, record] : [record];
+          touch(true);
+        }),
       );
     }
-    if (count === "many" || !clause.inputs.length) box.append(lookupSearch(field, (record) => {
-      clause.inputs = count === "many" ? [...clause.inputs, record] : [record];
-      touch(true);
-    }));
     return box;
   }
 
@@ -603,6 +730,7 @@ function renderValues(clause, work, field, kind) {
   } else {
     input.type = "text";
     input.value = clause.inputs[0] ?? "";
+    input.placeholder = kind === "text" ? "Text" : "Number";
     if (kind !== "text") input.inputMode = "decimal";
   }
   input.addEventListener("input", () => {
@@ -613,11 +741,12 @@ function renderValues(clause, work, field, kind) {
   return box;
 }
 
-function lookupSearch(field, onPick) {
+function lookupSearch(field, preferred, onPick) {
   const targets = (field && field.targets) || [];
-  const wrap = el("span", { class: "values" });
-  const target = el("select", { "aria-label": "Table" });
+  const wrap = el("span", { class: "lookup" });
+  const target = el("select", { "aria-label": "Record type" });
   for (const t of targets) target.append(new Option(t, t));
+  if (preferred && targets.includes(preferred)) target.value = preferred;
   if (targets.length > 1) wrap.append(target);
   const input = el("input", { type: "search", placeholder: "Search records", "aria-label": "Search records" });
   const results = el("select", { "aria-label": "Matching records", hidden: true });
@@ -627,11 +756,11 @@ function lookupSearch(field, onPick) {
     timer = setTimeout(async () => {
       try {
         const rows = await searchRecords(target.value || targets[0], input.value);
-        results.replaceChildren(new Option(rows.length ? `${rows.length} found: pick one` : "No matches", ""));
+        results.replaceChildren(new Option(rows.length ? `${rows.length} found, pick one` : "No matches", ""));
         for (const r of rows) results.append(new Option(r.name || r.id, JSON.stringify(r)));
         results.hidden = false;
       } catch (error) {
-        setStatus(error.message, true);
+        setStatus(error.message, "error");
       }
     }, 300);
   });
@@ -650,6 +779,7 @@ async function save() {
   const { row } = state;
   const edits = [];
   let invalid = false;
+  let message = "Some rows need a field, an operator or a value. They are marked below.";
   for (const [key, work] of state.work) {
     if (!work.changed) continue;
     const [step, branch] = key.split(":").map(Number);
@@ -663,7 +793,7 @@ async function save() {
     if (!expr) {
       if (work.original) {
         invalid = true;
-        setStatus("A condition can't be empty. Add a row, or remove the condition step in the classic designer.", true);
+        message = "A condition can't be empty. Add a row, or remove the condition step in the classic designer.";
       }
       continue;
     }
@@ -671,7 +801,7 @@ async function save() {
   }
   if (invalid) {
     renderSteps();
-    if (!ui.status.textContent) setStatus("Some rows need a field, an operator or a value. They are marked below.", true);
+    setStatus(message, "error");
     return;
   }
 
@@ -680,13 +810,13 @@ async function save() {
   const trigger = formatTriggerList(state.trigger);
   if (!sameTriggerList(trigger, row.triggeronupdateattributelist)) {
     if (ui.triggerOn.checked && !trigger) {
-      setStatus("Pick at least one column for Record fields change, or clear that option.", true);
+      setStatus("Pick at least one column for Record fields change, or clear that option.", "error");
       return;
     }
     changes.triggeronupdateattributelist = trigger;
   }
   if (!Object.keys(changes).length) {
-    state.dirty = false;
+    clearDirty();
     setBusy(false, "Nothing to save.");
     return;
   }
@@ -694,19 +824,19 @@ async function save() {
   setBusy(true);
   try {
     const result = await saveWorkflow(workflowApi, row.workflowid, row, changes, (t) => setStatus(t));
-    state.dirty = false;
+    clearDirty();
     await openWorkflow(row.workflowid);
-    setStatus(result.reactivated ? "Saved and activated again." : "Saved. The workflow is a draft, so activate it when you're ready.");
+    setStatus(result.reactivated ? "Saved and activated again." : "Saved. The workflow is a draft, so activate it when you're ready.", "done");
   } catch (error) {
     setBusy(false);
-    if (error instanceof ConflictError) setStatus(error.message, true);
+    if (error instanceof ConflictError) setStatus(error.message, "error");
     else throw error;
   }
 }
 
 ui.discard.addEventListener("click", () =>
   guarded(async () => {
-    state.dirty = false;
+    clearDirty();
     await openWorkflow(state.row.workflowid);
     setStatus("Changes discarded.");
   }),

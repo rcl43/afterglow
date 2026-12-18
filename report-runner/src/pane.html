@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Run report</title>
+  <link rel="stylesheet" href="pane.css">
+  <script type="module" src="pane.js"></script>
+</head>
+<body>
+  <main id="app" aria-busy="true">
+    <header class="context">
+      <p id="context-line" class="muted">Loading…</p>
+      <button id="expand" type="button" class="link" hidden>Open larger</button>
+    </header>
+
+    <form id="setup" autocomplete="off" hidden>
+      <label for="report">Report</label>
+      <select id="report" required></select>
+      <p id="report-description" class="muted small"></p>
+
+      <fieldset id="scope">
+        <legend>Run on</legend>
+        <label class="choice"><input type="radio" name="scope" value="records"> <span id="scope-records-label">Selected records</span></label>
+        <label class="choice"><input type="radio" name="scope" value="view"> <span>All records in the current view</span></label>
+        <label class="choice"><input type="radio" name="scope" value="default"> <span>The report's own default filter</span></label>
+        <p id="scope-note" class="muted small" hidden></p>
+      </fieldset>
+
+      <label for="format">Output</label>
+      <select id="format"></select>
+
+      <div class="actions">
+        <button id="run" type="submit" class="primary">Run report</button>
+      </div>
+    </form>
+
+    <form id="parameters" autocomplete="off" hidden>
+      <h2>Report parameters</h2>
+      <div id="parameter-list"></div>
+      <div class="actions">
+        <button id="view" type="submit" class="primary">View report</button>
+        <button id="back" type="button">Back</button>
+      </div>
+    </form>
+
+    <p id="status" role="status" aria-live="polite"></p>
+
+    <section id="output" hidden>
+      <div class="actions">
+        <button id="open-tab" type="button">Open in new tab</button>
+        <button id="download" type="button">Download</button>
+        <button id="again" type="button">Run another</button>
+      </div>
+      <iframe id="viewer" title="Report output"></iframe>
+    </section>
+  </main>
+</body>
+</html>

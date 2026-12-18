@@ -1,0 +1,22 @@
+{
+  "uniqueName": "AfterglowReportRunner",
+  "displayName": "Afterglow Report Runner",
+  "description": "Run SSRS reports on selected records from a side pane, without the legacy XSLT-based report viewer.",
+  "version": "1.0.0.0",
+  "publisher": {
+    "uniqueName": "afterglow",
+    "displayName": "Afterglow",
+    "prefix": "afg",
+    "optionValuePrefix": 27431
+  },
+  "webResources": [
+    { "name": "afg_/reportrunner/command.js", "file": "src/command.js", "type": 3, "id": "63b469e8-3c44-480e-ba3e-da067240e227", "displayName": "Report Runner: command bar script" },
+    { "name": "afg_/reportrunner/pane.html", "file": "src/pane.html", "type": 1, "id": "e7215527-fa8e-451c-9cca-c383d663a82d", "displayName": "Report Runner: pane" },
+    { "name": "afg_/reportrunner/pane.css", "file": "src/pane.css", "type": 2, "id": "be2b07a0-c4c3-4a7e-99f1-d1228234a66a", "displayName": "Report Runner: pane styles" },
+    { "name": "afg_/reportrunner/pane.js", "file": "src/pane.js", "type": 3, "id": "fa2ab2d9-4bd4-40cd-a606-ff902ae0658d", "displayName": "Report Runner: pane script" },
+    { "name": "afg_/reportrunner/lib/fetchxml.js", "file": "src/lib/fetchxml.js", "type": 3, "id": "4d04dc1e-671f-459c-b80a-8d689bb1a493", "displayName": "Report Runner: FetchXML and pre-filter builders" },
+    { "name": "afg_/reportrunner/lib/viewer.js", "file": "src/lib/viewer.js", "type": 3, "id": "a9583bcf-8fd5-4d7e-b516-08e5c98135ed", "displayName": "Report Runner: report server protocol" },
+    { "name": "afg_/reportrunner/lib/dataverse.js", "file": "src/lib/dataverse.js", "type": 3, "id": "bb529d72-c590-4d74-90be-208e458e0a5a", "displayName": "Report Runner: Dataverse helpers" },
+    { "name": "afg_/reportrunner/lib/context.js", "file": "src/lib/context.js", "type": 3, "id": "27438ab0-1cd1-4cc7-bafb-490f1cb6621d", "displayName": "Report Runner: launch context" }
+  ]
+}

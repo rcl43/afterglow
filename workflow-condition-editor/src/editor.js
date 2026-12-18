@@ -8,6 +8,7 @@ import { parseTriggerList, formatTriggerList, sameTriggerList } from "./lib/trig
 import { saveWorkflow, ConflictError } from "./lib/save.js";
 import { normalizeId, listWorkflows, workflowApi, tableMetadata, searchRecords } from "./lib/dataverse.js";
 import { readLaunchId } from "./lib/launch.js";
+import { readOutline, tablesInOutline, describeTarget } from "./lib/steps.js";
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -41,6 +42,7 @@ const state = {
   workflows: [],
   row: null, // the workflow as opened
   wf: null, // readWorkflow(row.xaml)
+  outline: [], // readOutline(wf): every step, in order, for display
   primary: null, // tableMetadata(primary table)
   tables: new Map(), // logical name -> metadata (loaded)
   work: new Map(), // "step:branch" -> { root, original, changed }
@@ -203,12 +205,14 @@ async function openWorkflow(id) {
   if (row.category !== 0 || row.type !== 1) throw new Error("That isn't a classic workflow definition. Pick a workflow from the Processes list.");
 
   const wf = readWorkflow(row.xaml);
+  const outline = readOutline(wf);
   const primary = await tableMetadata(row.primaryentity);
   state.tables.set(primary.logicalName, primary);
-  await loadTables(tablesUsed(wf));
+  await loadTables([...new Set([...tablesUsed(wf), ...tablesInOutline(outline)])]);
 
   state.row = row;
   state.wf = wf;
+  state.outline = outline;
   state.primary = primary;
   state.trigger = parseTriggerList(row.triggeronupdateattributelist);
   state.work = new Map();
@@ -403,45 +407,168 @@ function fieldOf(clause) {
 
 function renderSteps() {
   ui.steps.replaceChildren();
-  if (!state.wf.steps.length) {
-    ui.steps.append(el("section", { class: "step" }, el("p", { class: "hint" }, "This workflow has no check or wait conditions.")));
+  if (!state.outline.length) {
+    ui.steps.append(el("section", { class: "step" }, el("p", { class: "hint" }, "This workflow has no steps.")));
     return;
   }
-  state.wf.steps.forEach((step, s) => {
-    const branches = el("div", { class: "branches" });
-    let conditionIndex = 0;
-    step.branches.forEach((branch, b) => {
-      const title = branchTitle(step, branch, conditionIndex);
-      if (branch.kind !== "otherwise" && branch.kind !== "timeout") conditionIndex += 1;
-      const work = state.work.get(`${s}:${b}`);
-      let body;
-      if (work && state.wf.editable) body = renderGroup(work.root, work, true);
-      else if (work) body = readonly(summarize(work.original));
-      else if (branch.kind === "otherwise") body = el("p", { class: "hint" }, "Runs when none of the conditions above are true.");
-      else body = readonly(`${branch.reason} It is left exactly as it is.`);
-      branches.append(
-        el(
-          "div",
-          { class: `branch${work && work.changed ? " edited" : ""}` },
-          el("div", { class: "branch-label" }, el("span", {}, title), work && work.changed ? el("span", { class: "edited-tag" }, "Edited") : null),
-          body,
-        ),
-      );
-    });
-    ui.steps.append(
+  for (const node of state.outline) ui.steps.append(renderNode(node, false));
+}
+
+function renderNode(node, nested) {
+  if (node.type === "condition") return renderCondition(node, nested);
+  if (node.type === "stage") {
+    return el(
+      "section",
+      { class: "stage", "aria-label": node.description || `Stage ${node.number}` },
+      el("h3", { class: "stage-title" }, node.description || `Stage ${node.number}`),
+      ...node.steps.map((n) => renderNode(n, nested)),
+    );
+  }
+  return renderAction(node, nested);
+}
+
+/** A check or wait condition: the editor for each branch, then the steps that branch runs. */
+function renderCondition(node, nested) {
+  const s = node.step;
+  const step = state.wf.steps[s];
+  const branches = el("div", { class: "branches" });
+  let conditionIndex = 0;
+  step.branches.forEach((branch, b) => {
+    const title = branchTitle(step, branch, conditionIndex);
+    if (branch.kind !== "otherwise" && branch.kind !== "timeout") conditionIndex += 1;
+    const work = state.work.get(`${s}:${b}`);
+    let body;
+    if (work && state.wf.editable) body = renderGroup(work.root, work, true);
+    else if (work) body = readonly(summarize(work.original));
+    else if (branch.kind === "otherwise") body = el("p", { class: "hint" }, "Runs when none of the conditions above are true.");
+    else body = readonly(`${branch.reason} It is left exactly as it is.`);
+    const inner = (node.branches[b] && node.branches[b].steps) || [];
+    branches.append(
       el(
-        "section",
-        { class: "step", "aria-label": step.label || "Condition" },
-        el(
-          "div",
-          { class: "step-head" },
-          el("span", { class: `kind${step.wait ? " wait" : ""}` }, step.wait ? "Wait condition" : "Check condition"),
-          el("h3", {}, step.label || "Untitled step"),
-        ),
-        branches,
+        "div",
+        { class: `branch${work && work.changed ? " edited" : ""}` },
+        el("div", { class: "branch-label" }, el("span", {}, title), work && work.changed ? el("span", { class: "edited-tag" }, "Edited") : null),
+        body,
+        el("div", { class: "then-label" }, "Then"),
+        inner.length
+          ? el("div", { class: "then-steps" }, ...inner.map((n) => renderNode(n, true)))
+          : el("p", { class: "hint then-empty" }, "No steps."),
       ),
     );
   });
+  return el(
+    "section",
+    { class: `step${nested ? " nested" : ""}`, "aria-label": step.label || "Condition" },
+    el(
+      "div",
+      { class: "step-head" },
+      el("span", { class: `kind${step.wait ? " wait" : ""}` }, step.wait ? "Wait condition" : "Check condition"),
+      el("h3", {}, step.label || "Untitled step"),
+    ),
+    branches,
+  );
+}
+
+const ACTION_TONE = { Create: "create", Update: "update", Assign: "update", SetState: "update", SendEmail: "message", StopWorkflow: "stop", ChildWorkflow: "call", CustomActivity: "call", InvokeSdkMessage: "call" };
+
+/** Any other step, read-only: what it does, to which record, and the values it sets. */
+function renderAction(node, nested) {
+  const facts = [];
+  const target = targetText(node);
+  if (target) facts.push([node.kind === "Create" || node.kind === "SendEmail" ? "Creates" : "Record", target]);
+  for (const d of node.details) {
+    const field = d.attribute && tableColumn(node.table, d.attribute);
+    facts.push([d.label, actionValue(d.value, field)]);
+  }
+  for (const f of node.fields) {
+    const column = tableColumn(f.table || node.table, f.attribute);
+    facts.push([column ? column.label : f.attribute, actionValue(f.value, column), f.attribute]);
+  }
+  const list = el("dl", { class: "facts" });
+  for (const [label, text, name] of facts) {
+    const value = String(text);
+    list.append(
+      el("dt", name && name !== label ? { title: name } : {}, label),
+      el("dd", value.length > 240 ? { title: value } : {}, value.length > 240 ? `${value.slice(0, 240)}…` : value),
+    );
+  }
+  return el(
+    "section",
+    { class: `step action${nested ? " nested" : ""}`, "aria-label": node.title },
+    el(
+      "div",
+      { class: "step-head" },
+      el("span", { class: `kind act ${ACTION_TONE[node.kind] || "other"}` }, node.title),
+      el("h3", {}, node.description || node.title),
+      el("span", { class: "view-only", title: "Shown for reference. Change this step in the classic designer." }, lockIcon(), "View only"),
+    ),
+    facts.length ? list : el("p", { class: "hint" }, "No details to show for this step."),
+  );
+}
+
+function tableName(table) {
+  const meta = table && state.tables.get(table);
+  return meta ? meta.displayName : table || "";
+}
+
+function tableColumn(table, attribute) {
+  const meta = table && state.tables.get(table);
+  return (meta && meta.column(attribute)) || null;
+}
+
+function targetText(node) {
+  if (node.kind === "Create" || node.kind === "SendEmail") return node.table ? `A new ${tableName(node.table)}` : "";
+  const t = node.target;
+  if (!t) return "";
+  if (t.kind === "primary") return `This ${tableName(node.table || state.primary.logicalName)}`;
+  if (t.kind === "related") return entityLabel(t.entity);
+  if (t.kind === "created") return `The ${tableName(node.table) || "record"} created in step ${t.number}`;
+  return t.text;
+}
+
+const EXPRESSION_LABELS = { Add: "plus", Subtract: "minus", Multiply: "times", Divide: "divided by" };
+
+/** Text for a value a step sets: a fixed value, another field, or something calculated. */
+function actionValue(v, field) {
+  if (!v) return "";
+  switch (v.kind) {
+    case "literal": {
+      if (v.plain) return v.args[0] || "";
+      if (v.type === "String" || v.type === "Memo") return plainText(decodeText(v.args[0] || "")) || "(empty)";
+      if (v.type === "OptionSetValue" && !(field && field.options)) return v.args[0];
+      return describeValue({ ...v, type: v.type === "Memo" ? "String" : v.type }, field);
+    }
+    case "lookup":
+      return `${decodeText(v.name || "") || v.id}${v.table ? ` (${tableName(v.table)})` : ""}`;
+    case "field": {
+      const column = tableColumn(v.table, v.attribute);
+      return `${column ? column.label : v.attribute} from ${fieldSource(v)}`;
+    }
+    case "firstOf":
+      return v.items.map((i) => actionValue(i, field)).join(", or else ");
+    case "expression": {
+      if (v.op === "Concat") return v.items.map((i) => (i.kind === "field" ? `{${actionValue(i)}}` : actionValue(i, field))).join("");
+      if (v.op === "RetrieveCurrentTime" || v.op === "Now") return "The time the workflow runs";
+      if (EXPRESSION_LABELS[v.op] && v.items.length === 2) return `${actionValue(v.items[0], field)} ${EXPRESSION_LABELS[v.op]} ${actionValue(v.items[1], field)}`;
+      return `${v.op}(${v.items.map((i) => actionValue(i, field)).join(", ")})`;
+    }
+    default:
+      return "A value worked out when the workflow runs";
+  }
+}
+
+function fieldSource(v) {
+  const t = describeTarget(v.entity);
+  if (t.kind === "created") return `the ${tableName(v.table) || "record"} created in step ${t.number}`;
+  if (t.kind === "primary") return `this ${tableName(v.table)}`;
+  return entityLabel(t.entity || v.entity);
+}
+
+/** Email bodies are stored as HTML; show them as text. */
+function plainText(text) {
+  if (!/<[a-z!/]/i.test(text)) return text;
+  const doc = new DOMParser().parseFromString(text, "text/html");
+  return (doc.body.textContent || "").replace(/\s+/g, " ").trim();
 }
 
 function readonly(text) {

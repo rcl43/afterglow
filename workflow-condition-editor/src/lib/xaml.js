@@ -641,3 +641,6 @@ export function normalize(expr) {
   };
   return n(toBinary(expr));
 }
+
+// Small readers shared with steps.js (which shows the rest of the workflow, read-only).
+export { elements, activityName, keyed, bracketVar, WPT };

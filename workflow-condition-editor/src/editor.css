@@ -84,9 +84,7 @@ input:focus, select:focus { border-bottom: 2px solid var(--accent); outline: non
 @media (min-width: 980px) {
   .layout { grid-template-columns: 300px minmax(0, 1fr); }
   .notice { grid-column: 1 / -1; }
-  .trigger { position: sticky; top: 12px; max-height: calc(100vh - 110px); display: flex; flex-direction: column; }
-  .trigger .columns { flex: 1; max-height: none; }
-  #trigger-fields { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
+  .trigger { position: sticky; top: 12px; }
 }
 .panel, .step { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; }
 .notice { background: var(--warn-soft); border: 1px solid var(--warn-line); border-radius: var(--radius); padding: 10px 14px 10px 40px; position: relative; }
@@ -102,7 +100,7 @@ input:focus, select:focus { border-bottom: 2px solid var(--accent); outline: non
 .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip button { min-height: 22px; width: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 12px; }
 .chip button:hover { background: var(--surface); color: var(--error); }
-.columns { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; }
+.columns { max-height: min(420px, 50vh); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 4px; }
 .columns label { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 0 8px; padding: 6px 10px; cursor: pointer; border-bottom: 1px solid var(--line); }
 .columns label:last-child { border-bottom: 0; }
 .columns label:hover { background: var(--raised); }
@@ -125,6 +123,33 @@ input:focus, select:focus { border-bottom: 2px solid var(--accent); outline: non
 @media (max-width: 640px) {
   .branch { grid-template-columns: minmax(0, 1fr); }
   .branch-label { padding-top: 0; grid-auto-flow: column; justify-content: start; gap: 8px; }
+}
+
+/* steps inside a branch, and the other kinds of step */
+.then-label { grid-column: 1; font-size: 13px; font-weight: 600; color: var(--muted); padding-top: 10px; }
+.then-steps, .then-empty { grid-column: 2; }
+.then-steps { display: grid; gap: 8px; padding-left: 12px; border-left: 2px solid var(--line-strong); }
+.then-empty { padding-top: 10px; }
+.step.nested { box-shadow: none; border: 1px solid var(--line); padding: 12px; }
+.step.action { padding: 12px 16px; }
+.step.action .step-head { margin-bottom: 8px; }
+.step.action h3 { flex: 1 1 200px; }
+.kind.act.create { background: var(--ok-soft); color: var(--ok); }
+.kind.act.update { background: var(--accent-soft); color: var(--accent); }
+.kind.act.message, .kind.act.call { background: var(--or-soft); color: var(--or); }
+.kind.act.stop { background: light-dark(#fde7e9, #3f1a1e); color: var(--error); }
+.kind.act.other { background: var(--raised); color: var(--muted); border: 1px solid var(--line); }
+.view-only { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; color: var(--faint); }
+.view-only svg { width: 12px; height: 12px; }
+.facts { display: grid; grid-template-columns: minmax(120px, max-content) minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: 13px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.stage { display: grid; gap: 12px; }
+.stage-title { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 4px 2px 0; }
+@media (max-width: 640px) {
+  .then-label, .then-steps, .then-empty { grid-column: 1; }
+  .facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .facts dd { margin-bottom: 6px; }
 }
 
 /* groups and rows */

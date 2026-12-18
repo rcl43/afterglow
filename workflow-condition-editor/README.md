@@ -19,6 +19,7 @@ Open `afg_/workflowconditions/editor.html`, pick a classic workflow, and you get
 
 - **Start when:** the **Record fields change** option and a checklist of the table's columns. This is `workflow.triggeronupdateattributelist`. Create and delete triggers are shown but not changed.
 - **Conditions:** every **Check condition** and **Wait condition** step, with each branch (If, Otherwise if, Otherwise) shown as rows: table (this record or a related one through a lookup), field, operator, value. Rows join with AND or OR, and **Add group** makes a nested group, like the classic Group AND / Group OR.
+- **Every other step, view only:** Create record, Update record, Assign, Change status, Send email, Stop workflow, Start child workflow, custom workflow activities and Perform action, in the order the designer shows them and nested under the condition branch that runs them. Each card shows which record it works on and the values it sets (fixed values with their choice labels, values copied from other fields, and calculated ones such as text joined together). These cards come from `src/lib/steps.js`, which only reads; saving never touches them.
 - **Save** writes the changes back. If the workflow is active, it deactivates it, saves, and activates it again (see "Saving safely" below).
 - **Download original XAML** saves a copy of the definition as it was when you opened it.
 
@@ -116,7 +117,7 @@ To install it, copy `xrmtoolbox/bin/Release/net48/Afterglow.WorkflowConditions.d
 
 ## Known limits
 
-- **Not yet tested against a live environment.** The XAML reader and writer are tested against real exported workflows and a hand-written sample (`test/fixtures/account-conditions.xaml`), and the page was exercised in Chromium against a mock Web API. Back up first (**Download original XAML**, or export the solution that holds the workflow) and try it in a non-production environment.
+- **Not yet tested against a live environment.** The XAML reader and writer are tested against real exported workflows and hand-written samples (`test/fixtures/account-conditions.xaml` and `account-actions.xaml`), and the page was exercised in Chromium against a mock Web API. Back up first (**Download original XAML**, or export the solution that holds the workflow) and try it in a non-production environment.
 - **Shown read-only, left exactly as they are:**
   - Conditions that test a value from an earlier step (a custom workflow activity's output, a created record) or a "Process" value such as Execution Time.
   - Wait timeouts ("Timeout" branches) and calculated values.
@@ -126,6 +127,7 @@ To install it, copy `xrmtoolbox/bin/Release/net48/Afterglow.WorkflowConditions.d
 - **Field types:** text, whole number, decimal, float, currency, date and time, choice, status, yes/no and lookup (including owner and customer). Multi-select choices, big integers, images and files can't be used.
 - **Dates** are entered in your local time and stored in UTC, like a date picked in the designer. Relative date operators (Last X Days and so on) aren't offered.
 - **Related tables:** only the ones reachable through a lookup on the workflow's own table (N:1), like the designer.
-- **Create and delete triggers, scope, run mode and the steps inside branches** are not changed. Use the classic designer for those (they don't use XSLT).
+- **Steps other than conditions are view only.** Create, Update, Assign and the rest show what they do but can't be edited, added or removed here. Values the reader doesn't recognize show as "A value worked out when the workflow runs". A child workflow shows its id, not its name.
+- **Create and delete triggers, scope and run mode** are not changed. Use the classic designer for those (they don't use XSLT).
 - **On-premises** isn't tested, though the XAML is the same.
 - **XrmToolBox version:** built against XrmToolBox 1.2026.9 and not yet run inside XrmToolBox. Older XrmToolBox releases without WebView2 won't load it.

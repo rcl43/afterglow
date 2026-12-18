@@ -39,6 +39,13 @@
       "displayName": "Workflow Condition Editor: XAML reader and writer"
     },
     {
+      "name": "afg_/workflowconditions/lib/steps.js",
+      "file": "src/lib/steps.js",
+      "type": 3,
+      "id": "e8887387-4caf-4da6-ad43-43c3a3f72a3c",
+      "displayName": "Workflow Condition Editor: step outline reader"
+    },
+    {
       "name": "afg_/workflowconditions/lib/catalog.js",
       "file": "src/lib/catalog.js",
       "type": 3,

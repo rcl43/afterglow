@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    XrmToolBox plugin that hosts the same editor page (../src) in WebView2 and sends its
+    Web API calls through the XrmToolBox connection. Build: dotnet build -c Release
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Library</OutputType>
+    <AssemblyName>Afterglow.WorkflowConditions</AssemblyName>
+    <RootNamespace>Afterglow.WorkflowConditions</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Version>1.0.0</Version>
+    <Company>Afterglow</Company>
+    <Product>Afterglow Workflow Conditions</Product>
+    <Description>Edit classic workflow conditions and the Record fields change list without the XSLT-based designer dialogs.</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- XrmToolBox ships these itself (including WebView2), so they aren't copied to the output. -->
+    <PackageReference Include="XrmToolBoxPackage" Version="1.2026.9.78" PrivateAssets="all" ExcludeAssets="runtime" />
+    <!-- XrmToolBox 1.2026.9 is built against this newer connection library than its package lists. -->
+    <PackageReference Include="MscrmTools.Xrm.Connection" Version="1.2025.9.64" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.ComponentModel.Composition" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The web page, embedded so the plugin is a single DLL. -->
+    <EmbeddedResource Include="..\src\**\*.html;..\src\**\*.css;..\src\**\*.js" LogicalName="web/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

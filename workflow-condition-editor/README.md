@@ -94,6 +94,26 @@ You need Node.js 20 or later to build the zip, and System Customizer or System A
 
 To remove it, delete the **Afterglow Workflow Condition Editor** solution and, for an unmanaged import, its web resources.
 
+## XrmToolBox version
+
+[`xrmtoolbox/`](xrmtoolbox/) is an XrmToolBox tool, **Afterglow Workflow Conditions**, that runs the same page with no solution to import. It shows the page in a WebView2 control (the Edge engine that XrmToolBox already ships) and sends the page's Web API requests through your XrmToolBox connection (`CrmServiceClient.ExecuteCrmWebRequest`), so it uses whatever environment you connect to.
+
+- The page files are embedded in the DLL and served from `https://afterglow.local/` inside the control. Nothing loads from the internet, and the control won't navigate anywhere else.
+- The bridge only passes `GET` requests and `PATCH` requests on `workflows(...)`, with relative Web API paths ([`WebApiBridge.cs`](xrmtoolbox/WebApiBridge.cs)). [`src/lib/bridge.js`](src/lib/bridge.js) is the page side, and it's used only when the page is opened with `?host=xrmtoolbox` inside WebView2.
+- Saving works the same as in the web resource, including deactivate, reactivate and undo.
+- F12 opens the browser developer tools inside the tool, for testing.
+
+Build it (Windows or Linux, .NET SDK 8 or later; it targets .NET Framework 4.8 like every XrmToolBox tool):
+
+```
+cd workflow-condition-editor/xrmtoolbox
+dotnet build -c Release
+cd ../xrmtoolbox.tests
+dotnet test
+```
+
+To install it, copy `xrmtoolbox/bin/Release/net48/Afterglow.WorkflowConditions.dll` into XrmToolBox's `Plugins` folder (in XrmToolBox: **Configuration → Settings → Paths → Open plugins folder**), then restart XrmToolBox. Only that DLL is needed. XrmToolBox already has WebView2 and the SDK assemblies, so don't copy the `runtimes` folder. If Windows blocked the file because it was downloaded, right-click it, choose **Properties**, tick **Unblock**, and choose **OK**.
+
 ## Known limits
 
 - **Not yet tested against a live environment.** The XAML reader and writer are tested against real exported workflows and a hand-written sample (`test/fixtures/account-conditions.xaml`), and the page was exercised in Chromium against a mock Web API. Back up first (**Download original XAML**, or export the solution that holds the workflow) and try it in a non-production environment.
@@ -108,3 +128,4 @@ To remove it, delete the **Afterglow Workflow Condition Editor** solution and, f
 - **Related tables:** only the ones reachable through a lookup on the workflow's own table (N:1), like the designer.
 - **Create and delete triggers, scope, run mode and the steps inside branches** are not changed. Use the classic designer for those (they don't use XSLT).
 - **On-premises** isn't tested, though the XAML is the same.
+- **XrmToolBox version:** built against XrmToolBox 1.2026.9 and not yet run inside XrmToolBox. Older XrmToolBox releases without WebView2 won't load it.

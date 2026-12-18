@@ -3,6 +3,7 @@
 
 import { WORKFLOW_COLUMNS } from "./save.js";
 import { labelOf } from "./triggers.js";
+import { hostBridge, createBridgeRequest } from "./bridge.js";
 
 const API = "/api/data/v9.2/";
 const GUID = /^\{?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}?$/i;
@@ -51,22 +52,34 @@ async function failure(response) {
   return new Error(detail || `Request failed (${response.status} ${response.statusText}).`);
 }
 
+// Inside the XrmToolBox plugin, requests go through its connection; in Dataverse,
+// through the browser with the user's session.
+const bridge = hostBridge();
+const viaBridge = bridge ? createBridgeRequest(bridge) : null;
+
+/** True when the page runs inside the XrmToolBox plugin. */
+export const inXrmToolBox = Boolean(bridge);
+
 export async function apiGet(path) {
-  const response = await fetch(clientUrl() + API + path, {
-    credentials: "same-origin",
-    headers: { ...HEADERS, Prefer: 'odata.include-annotations="OData.Community.Display.V1.FormattedValue"' },
-  });
+  const response = viaBridge
+    ? await viaBridge("GET", path)
+    : await fetch(clientUrl() + API + path, {
+        credentials: "same-origin",
+        headers: { ...HEADERS, Prefer: 'odata.include-annotations="OData.Community.Display.V1.FormattedValue"' },
+      });
   if (!response.ok) throw await failure(response);
   return response.json();
 }
 
 export async function apiPatch(path, body) {
-  const response = await fetch(clientUrl() + API + path, {
-    method: "PATCH",
-    credentials: "same-origin",
-    headers: { ...HEADERS, "Content-Type": "application/json; charset=utf-8", "If-Match": "*" },
-    body: JSON.stringify(body),
-  });
+  const response = viaBridge
+    ? await viaBridge("PATCH", path, body)
+    : await fetch(clientUrl() + API + path, {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { ...HEADERS, "Content-Type": "application/json; charset=utf-8", "If-Match": "*" },
+        body: JSON.stringify(body),
+      });
   if (!response.ok) throw await failure(response);
 }
 
@@ -80,7 +93,7 @@ export async function listWorkflows() {
     const body = await apiGet(next);
     rows.push(...(body.value || []));
     const link = body["@odata.nextLink"];
-    next = link ? link.slice(link.indexOf(API) + API.length) : null;
+    next = link ? link.replace(/^.*?\/api\/data\/v[0-9.]+\//, "") : null;
   }
   return rows;
 }

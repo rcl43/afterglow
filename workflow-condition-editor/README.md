@@ -1,18 +1,110 @@
 # workflow-condition-editor
 
-Edits classic workflow conditions and the "Record fields change" trigger-field list.
+Edits classic workflow conditions and the "Record fields change" trigger-field list in Dataverse online / Dynamics 365 CE, without the classic designer's XSLT-based dialogs.
 
 ## What broke
 
-In the classic workflow designer, a condition shows as a link but opens empty, and fields can't be added to a new condition. The field list next to the "Record fields change" trigger option is also empty.
+Chrome 158 and Edge 159 turned off browser XSLT. Since then, in the classic workflow designer:
 
-## Scope
+- A condition shows as a link but opens empty, so you can't edit it, and you can't add fields to a new condition.
+- The field list next to **Record fields change** is empty.
 
-- Load a classic workflow (`workflow` record) and read its XAML definition.
-- View and edit check conditions and wait conditions.
-- View and edit the trigger attributes (`triggeronupdateattributelist`).
-- Save changes safely: deactivate, update, reactivate.
+The workflows themselves still run. Only the designer's dialogs are broken.
 
-## Status
+## What this adds
 
-Not started.
+An unmanaged solution, **Afterglow Workflow Condition Editor** (publisher prefix `afg`), with one web resource page and its scripts. No tables, plug-ins, flows, ribbon changes or security roles.
+
+Open `afg_/workflowconditions/editor.html`, pick a classic workflow, and you get:
+
+- **Start when:** the **Record fields change** option and a checklist of the table's columns. This is `workflow.triggeronupdateattributelist`. Create and delete triggers are shown but not changed.
+- **Conditions:** every **Check condition** and **Wait condition** step, with each branch (If, Otherwise if, Otherwise) shown as rows: table (this record or a related one through a lookup), field, operator, value. Rows join with AND or OR, and **Add group** makes a nested group, like the classic Group AND / Group OR.
+- **Save** writes the changes back. If the workflow is active, it deactivates it, saves, and activates it again (see "Saving safely" below).
+- **Download original XAML** saves a copy of the definition as it was when you opened it.
+
+Everything runs as the signed-in user, so you can only open and save the workflows Dataverse already lets you edit.
+
+## How it works
+
+A classic workflow is stored as XAML (Windows Workflow Foundation markup) in `workflow.xaml`. The designer saves a check condition like this:
+
+```
+ConditionSequence  "ConditionStep1: …"      (Wait = False; True for a wait condition)
+  Variables:  ConditionBranchStep2_condition, ConditionBranchStep2_1, _2, …
+  Activities:
+    GetEntityProperty        account.statuscode           -> ConditionBranchStep2_3
+    EvaluateExpression       CreateCrmType OptionSetValue 1 -> ConditionBranchStep2_4
+    EvaluateCondition        _3 Equal _4                  -> ConditionBranchStep2_2
+    …                        (more clauses)
+    EvaluateLogicalCondition _2 And _5                    -> ConditionBranchStep2_condition
+    ConditionBranch          if [ConditionBranchStep2_condition] then … (the steps to run)
+    …                        (each "Otherwise, if" branch: its own evaluation, then its ConditionBranch)
+```
+
+The editor:
+
+1. Reads the XAML with `DOMParser` (no XSLT), finds each `ConditionSequence`, and for each branch follows its `_condition` variable back through the activities above to build a condition tree: clauses (field, operator, values) joined by And/Or.
+2. Lets you edit that tree.
+3. For each branch you changed, writes new evaluation activities and variables in exactly the order and numbering the designer uses, and replaces only that branch's old ones. The steps inside the branch, other branches and everything else in the workflow are left node for node.
+4. Reads its own output back and checks every edited branch comes out as you intended before anything is sent to Dataverse.
+
+The XAML layout was taken from about 100 real classic workflows in public solutions on GitHub (Microsoft's own and community ones). Of their 139 condition branches, the editor understands 131, and writing those 131 back unchanged gives byte-identical XAML in Chromium (apart from `<a></a>` becoming `<a />`). The other 8 are shown read-only (see below).
+
+### Saving safely
+
+`src/lib/save.js` does, in order:
+
+1. Re-reads the workflow. If its `modifiedon`, XAML or trigger list changed since you opened it, it stops.
+2. If it's active, deactivates it (`statecode` 0, `statuscode` 1).
+3. Writes only the columns that changed (`xaml`, `triggeronupdateattributelist`).
+4. Activates it again (`statecode` 1, `statuscode` 2). Dataverse validates the definition at this point.
+5. If activation fails, it writes the old values back and activates the old definition, then tells you your change was undone. If the write in step 3 fails, it reactivates the old definition.
+
+For real-time workflows, records changed during the few seconds the workflow is a draft don't run it. The page warns about this before you save.
+
+### What's supported and what isn't
+
+| Part | How | Supported by Microsoft? |
+|---|---|---|
+| List and read workflows | Web API `workflows` (`category eq 0 and type eq 1`) | Yes |
+| Read columns, choices, lookups | Web API `EntityDefinitions` | Yes |
+| Change the Record fields change list | Web API PATCH `triggeronupdateattributelist` | It's a plain documented column, but the designer is the only documented way to set it |
+| Deactivate and activate | Web API PATCH `statecode`/`statuscode` (SetState) | Yes |
+| **Change conditions** | Web API PATCH `workflow.xaml` | **No.** Microsoft's docs say that in Dataverse, workflows must be created and updated with the workflow designer, and that writing XAML with code is only supported on-premises ([Sample: Workflow operations](https://learn.microsoft.com/power-apps/developer/data-platform/org-service/samples/workflow-operations)). |
+
+The XAML writing is all in [`src/lib/xaml.js`](src/lib/xaml.js). The safety checks above (read back, conflict check, Dataverse's own validation at activation, automatic undo) are there because of this. Treat it as a bridge until Microsoft fixes the designer, or until these workflows move to Power Automate.
+
+## Install
+
+You need Node.js 20 or later to build the zip, and System Customizer or System Administrator in the target environment to import it.
+
+1. Build the solution:
+
+   ```
+   cd workflow-condition-editor
+   npm install
+   npm test
+   npm run build
+   ```
+
+   This writes `dist/AfterglowWorkflowConditionEditor_1_0_0_0.zip`.
+2. Import it into a **development or test environment first**: [Power Apps](https://make.powerapps.com) → pick the environment → **Solutions** → **Import solution** → choose the zip → **Next** → **Import**.
+3. **Publish all customizations**.
+4. Open `https://<your org>.crm.dynamics.com/WebResources/afg_/workflowconditions/editor.html`. To open one workflow directly, add `?id=<workflowid>`. You can also add the page to an app's navigation as a web resource.
+
+To remove it, delete the **Afterglow Workflow Condition Editor** solution and, for an unmanaged import, its web resources.
+
+## Known limits
+
+- **Not yet tested against a live environment.** The XAML reader and writer are tested against real exported workflows and a hand-written sample (`test/fixtures/account-conditions.xaml`), and the page was exercised in Chromium against a mock Web API. Back up first (**Download original XAML**, or export the solution that holds the workflow) and try it in a non-production environment.
+- **Shown read-only, left exactly as they are:**
+  - Conditions that test a value from an earlier step (a custom workflow activity's output, a created record) or a "Process" value such as Execution Time.
+  - Wait timeouts ("Timeout" branches) and calculated values.
+  - The final **Otherwise** branch (it has no condition).
+- **Comparisons with another field** (for example "Annual Revenue ≥ the value of Credit Limit") are kept as they are. You can delete the row, or change it to compare with a typed value, but you can't build a new field-to-field comparison.
+- **Can't add or remove steps or branches.** Add a new Check condition or Otherwise branch in the classic designer, save it, then define its condition here. If the designer saves a new condition with no rows, it should show here as "No condition yet" so you can add them. That case isn't in any of the sample workflows, so it isn't verified yet.
+- **Field types:** text, whole number, decimal, float, currency, date and time, choice, status, yes/no and lookup (including owner and customer). Multi-select choices, big integers, images and files can't be used.
+- **Dates** are entered in your local time and stored in UTC, like a date picked in the designer. Relative date operators (Last X Days and so on) aren't offered.
+- **Related tables:** only the ones reachable through a lookup on the workflow's own table (N:1), like the designer.
+- **Create and delete triggers, scope, run mode and the steps inside branches** are not changed. Use the classic designer for those (they don't use XSLT).
+- **On-premises** isn't tested, though the XAML is the same.

@@ -20,7 +20,7 @@ Afterglow rebuilds the pieces we still need on top of the Dataverse Web API, wit
 
 ## Status
 
-Planning. None of the tools are built yet. Each folder's README describes its scope.
+Each folder's README describes its scope and status. `workflow-condition-editor` is built and unit tested, but not yet tried in a live environment.
 
 ## Background
 

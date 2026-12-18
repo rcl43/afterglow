@@ -124,7 +124,7 @@ async function loadTable(logicalName) {
   const choiceSelect = "$select=LogicalName&$expand=OptionSet($select=Options),GlobalOptionSet($select=Options)";
   const [table, attrs, picklists, states, statuses, booleans, lookups, relationships] = await Promise.all([
     apiGet(`${base}?$select=LogicalName,DisplayName,DisplayCollectionName,PrimaryIdAttribute,PrimaryNameAttribute,EntitySetName`),
-    apiGet(`${base}/Attributes?$select=LogicalName,AttributeType,DisplayName,AttributeOf,IsValidForRead,IsValidForUpdate`),
+    apiGet(`${base}/Attributes?$select=LogicalName,AttributeType,DisplayName,AttributeOf,IsValidForRead,IsValidForUpdate,IsValidForCreate`),
     apiGet(`${base}/Attributes/Microsoft.Dynamics.CRM.PicklistAttributeMetadata?${choiceSelect}`),
     apiGet(`${base}/Attributes/Microsoft.Dynamics.CRM.StateAttributeMetadata?$select=LogicalName&$expand=OptionSet($select=Options)`),
     apiGet(`${base}/Attributes/Microsoft.Dynamics.CRM.StatusAttributeMetadata?$select=LogicalName&$expand=OptionSet($select=Options)`),
@@ -153,6 +153,7 @@ async function loadTable(logicalName) {
       attributeType: a.AttributeType,
       attributeOf: a.AttributeOf || null,
       validForUpdate: a.IsValidForUpdate !== false,
+      validForCreate: a.IsValidForCreate !== false,
       options: options.get(a.LogicalName) || null,
       targets: targets.get(a.LogicalName) || null,
     }))

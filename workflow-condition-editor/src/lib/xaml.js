@@ -583,7 +583,12 @@ export function writeWorkflow(doc) {
  * Applies edits and returns the new XAML, checking that every edited branch reads
  * back exactly as intended. edits: [{ step: index, branch: index, expr }]
  */
-export function applyEdits(xaml, edits) {
+/**
+ * Applies condition edits ({ step, branch, expr }) and, optionally, other edits:
+ * more = { apply(wf), check(wfAfter) } (see stepedits.js). Reads the result back and
+ * throws if anything doesn't come out as intended, so nothing wrong is ever saved.
+ */
+export function applyEdits(xaml, edits, more = null) {
   const wf = readWorkflow(xaml);
   if (!wf.editable) throw new Error(wf.problem);
   for (const { step, branch, expr } of edits) {
@@ -592,6 +597,7 @@ export function applyEdits(xaml, edits) {
     if (!b) throw new Error("A condition you edited is no longer in the workflow.");
     replaceBranchCondition(s, b, expr);
   }
+  if (more) more.apply(wf);
   const out = keepDeclaration(xaml, restoreNamespaces(keepRootTag(xaml, writeWorkflow(wf.doc)), wf.restore));
   const check = readWorkflow(out);
   for (const { step, branch, expr } of edits) {
@@ -601,6 +607,7 @@ export function applyEdits(xaml, edits) {
     }
   }
   if (check.steps.length !== wf.steps.length) throw new Error("The edit changed the number of condition steps. Nothing was saved.");
+  if (more) more.check(check);
   return out;
 }
 
@@ -644,3 +651,6 @@ export function normalize(expr) {
 
 // Small readers shared with steps.js (which shows the rest of the workflow, read-only).
 export { elements, activityName, keyed, bracketVar, WPT };
+
+// Writer helpers shared with stepedits.js.
+export { xml, vbString, vbArray, versionOf, fragment, indentOf, indentLines, removeWithIndent, closingWhitespace, variableXml, ACTIVITY_PREFIX };

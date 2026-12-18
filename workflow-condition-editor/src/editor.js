@@ -9,6 +9,7 @@ import { saveWorkflow, ConflictError } from "./lib/save.js";
 import { normalizeId, listWorkflows, workflowApi, tableMetadata, searchRecords } from "./lib/dataverse.js";
 import { readLaunchId } from "./lib/launch.js";
 import { readOutline, tablesInOutline, describeTarget } from "./lib/steps.js";
+import { fieldEdits, EditableStepKinds } from "./lib/stepedits.js";
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -46,6 +47,7 @@ const state = {
   primary: null, // tableMetadata(primary table)
   tables: new Map(), // logical name -> metadata (loaded)
   work: new Map(), // "step:branch" -> { root, original, changed }
+  stepWork: new Map(), // Create/Update step number -> { kind, table, rows, changed }
   trigger: [], // column names
   dirty: false,
   busy: false,
@@ -100,6 +102,7 @@ function setBusy(busy, text) {
 function pendingCount() {
   let n = 0;
   for (const w of state.work.values()) if (w.changed) n += 1;
+  for (const w of state.stepWork.values()) if (w.changed) n += 1;
   if (state.row && !sameTriggerList(state.trigger.join(","), state.row.triggeronupdateattributelist)) n += 1;
   return n;
 }
@@ -223,6 +226,8 @@ async function openWorkflow(id) {
       }
     }),
   );
+  state.stepWork = new Map();
+  if (wf.editable) collectFieldSteps(outline);
   clearDirty();
 
   ui.picker.hidden = true;
@@ -480,9 +485,12 @@ function renderAction(node, nested) {
     const field = d.attribute && tableColumn(node.table, d.attribute);
     facts.push([d.label, actionValue(d.value, field)]);
   }
-  for (const f of node.fields) {
-    const column = tableColumn(f.table || node.table, f.attribute);
-    facts.push([column ? column.label : f.attribute, actionValue(f.value, column), f.attribute]);
+  const work = state.stepWork.get(node.number);
+  if (!work) {
+    for (const f of node.fields) {
+      const column = tableColumn(f.table || node.table, f.attribute);
+      facts.push([column ? column.label : f.attribute, actionValue(f.value, column), f.attribute]);
+    }
   }
   const list = el("dl", { class: "facts" });
   for (const [label, text, name] of facts) {
@@ -494,16 +502,140 @@ function renderAction(node, nested) {
   }
   return el(
     "section",
-    { class: `step action${nested ? " nested" : ""}`, "aria-label": node.title },
+    { class: `step action${nested ? " nested" : ""}${work && work.changed ? " edited" : ""}`, "aria-label": node.title },
     el(
       "div",
       { class: "step-head" },
       el("span", { class: `kind act ${ACTION_TONE[node.kind] || "other"}` }, node.title),
       el("h3", {}, node.description || node.title),
-      el("span", { class: "view-only", title: "Shown for reference. Change this step in the classic designer." }, lockIcon(), "View only"),
+      work
+        ? work.changed
+          ? el("span", { class: "edited-tag" }, "Edited")
+          : null
+        : el("span", { class: "view-only", title: "Shown for reference. Change this step in the classic designer." }, lockIcon(), "View only"),
     ),
-    facts.length ? list : el("p", { class: "hint" }, "No details to show for this step."),
+    facts.length ? list : work ? null : el("p", { class: "hint" }, "No details to show for this step."),
+    work ? renderFieldRows(node, work) : null,
   );
+}
+
+// ---------------------------------------------------------------- Create and Update step fields
+
+/** Sets up editing for every Create and Update step whose table we know. */
+function collectFieldSteps(nodes) {
+  for (const n of nodes) {
+    if (n.type === "condition") n.branches.forEach((b) => collectFieldSteps(b.steps));
+    else if (n.type === "stage") collectFieldSteps(n.steps);
+    else if (EditableStepKinds.includes(n.kind) && n.table && state.tables.has(n.table)) {
+      state.stepWork.set(n.number, {
+        kind: n.kind,
+        table: n.table,
+        changed: false,
+        rows: n.fields.map((f) => {
+          const column = tableColumn(n.table, f.attribute);
+          const fixed = isFixedValue(f.value) && column && fieldKind(column.attributeType);
+          return { attribute: f.attribute, table: n.table, original: f.value, operator: "Set", inputs: fixed ? [valueInput(column, f.value)] : [], values: [], touched: false, editable: Boolean(fixed), error: "" };
+        }),
+      });
+    }
+  }
+}
+
+const FIXED_TYPES = new Set(["String", "OptionSetValue", "Boolean", "Integer", "Decimal", "Float", "Money", "DateTime"]);
+const isFixedValue = (v) => (v.kind === "literal" && FIXED_TYPES.has(v.type)) || (v.kind === "lookup" && Boolean(v.id));
+
+function canSet(column, kind) {
+  if (!column || column.attributeOf || !fieldKind(column.attributeType)) return false;
+  if (column.name === "statecode") return false;
+  return kind === "Create" ? column.validForCreate !== false : column.validForUpdate !== false;
+}
+
+function renderFieldRows(node, work) {
+  const box = el("div", { class: "set-fields" });
+  for (const row of work.rows) {
+    const column = tableColumn(work.table, row.attribute);
+    const kind = column ? fieldKind(column.attributeType) : null;
+    let value;
+    if (row.editable && kind) value = renderValues(row, work, column, kind);
+    else {
+      value = el("span", { class: "values fixed-value" }, el("span", {}, actionValue(row.original, column)));
+      if (kind && canSet(column, work.kind)) {
+        value.append(
+          el("button", {
+            type: "button",
+            class: "quiet",
+            textContent: "Use a fixed value",
+            onclick: () => {
+              Object.assign(row, { editable: true, inputs: [], touched: true });
+              changed(work, true);
+            },
+          }),
+        );
+      }
+    }
+    box.append(
+      el(
+        "div",
+        { class: `set-row${row.error ? " invalid" : ""}` },
+        el("span", { class: "set-label", title: row.attribute }, column ? column.label : row.attribute),
+        value,
+        el("button", {
+          type: "button",
+          class: "remove",
+          title: "Stop setting this field",
+          "aria-label": `Stop setting ${column ? column.label : row.attribute}`,
+          textContent: "✕",
+          onclick: () => {
+            work.rows = work.rows.filter((r) => r !== row);
+            changed(work, true);
+          },
+        }),
+        row.error ? el("span", { class: "error" }, row.error) : null,
+      ),
+    );
+  }
+  if (!work.rows.length) box.append(el("p", { class: "hint" }, node.kind === "Create" ? "Sets no fields." : "Changes no fields."));
+
+  const meta = state.tables.get(work.table);
+  const add = el("select", { class: "add-field", "aria-label": "Set another field" }, new Option("+ Set another field", ""));
+  const taken = new Set(work.rows.map((r) => r.attribute));
+  if (meta) for (const c of meta.columns) if (!taken.has(c.name) && canSet(c, work.kind)) add.append(new Option(c.label, c.name));
+  add.addEventListener("change", () => {
+    if (!add.value) return;
+    work.rows.push({ attribute: add.value, table: work.table, original: null, operator: "Set", inputs: [], values: [], touched: true, editable: true, error: "" });
+    changed(work, true);
+  });
+  if (add.options.length > 1) box.append(el("div", { class: "row-actions" }, add));
+  return box;
+}
+
+/** The field edits to save, or null if a row needs attention (rows are marked). */
+function collectFieldEdits() {
+  const edits = [];
+  let invalid = false;
+  for (const [number, work] of state.stepWork) {
+    if (!work.changed) continue;
+    const fields = [];
+    for (const row of work.rows) {
+      row.error = "";
+      if (!row.touched) {
+        fields.push({ attribute: row.attribute, keep: true });
+        continue;
+      }
+      const column = tableColumn(work.table, row.attribute);
+      try {
+        const kind = column && fieldKind(column.attributeType);
+        if (!kind) throw new Error("This field type can't be set here.");
+        if (kind !== "lookup" && (row.inputs[0] === undefined || row.inputs[0] === "") && kind !== "text") throw new Error("Enter a value, or remove the row.");
+        fields.push({ attribute: row.attribute, value: makeValue({ kind, attributeType: column.attributeType }, row.inputs[0]) });
+      } catch (error) {
+        row.error = error.message.replace(" in a condition", "");
+        invalid = true;
+      }
+    }
+    edits.push({ number, fields });
+  }
+  return invalid ? null : edits;
 }
 
 function tableName(table) {
@@ -926,6 +1058,11 @@ async function save() {
     }
     if (!work.original || JSON.stringify(normalize(expr)) !== JSON.stringify(normalize(work.original))) edits.push({ step, branch, expr });
   }
+  const stepEdits = collectFieldEdits();
+  if (!stepEdits) {
+    invalid = true;
+    message = "Some fields need a value. They are marked below.";
+  }
   if (invalid) {
     renderSteps();
     setStatus(message, "error");
@@ -933,7 +1070,7 @@ async function save() {
   }
 
   const changes = {};
-  if (edits.length) changes.xaml = applyEdits(row.xaml, edits);
+  if (edits.length || stepEdits.length) changes.xaml = applyEdits(row.xaml, edits, stepEdits.length ? fieldEdits(stepEdits) : null);
   const trigger = formatTriggerList(state.trigger);
   if (!sameTriggerList(trigger, row.triggeronupdateattributelist)) {
     if (ui.triggerOn.checked && !trigger) {

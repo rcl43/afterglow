@@ -141,7 +141,7 @@ input:focus, select:focus { border-bottom: 2px solid var(--accent); outline: non
 .kind.act.other { background: var(--raised); color: var(--muted); border: 1px solid var(--line); }
 .view-only { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; color: var(--faint); }
 .view-only svg { width: 12px; height: 12px; }
-.facts { display: grid; grid-template-columns: minmax(120px, max-content) minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: 13px; }
+.facts { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: 13px; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .stage { display: grid; gap: 12px; }
@@ -150,6 +150,28 @@ input:focus, select:focus { border-bottom: 2px solid var(--accent); outline: non
   .then-label, .then-steps, .then-empty { grid-column: 1; }
   .facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .facts dd { margin-bottom: 6px; }
+}
+
+/* fields a Create or Update step sets */
+.step.action.edited { border: 1px solid var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.step-head .edited-tag { font-size: 12px; color: var(--accent); }
+.set-fields { display: grid; gap: 6px; }
+.set-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 32px; gap: 6px 16px; align-items: start; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.set-row.invalid .set-label { color: var(--error); }
+.set-label { color: var(--muted); font-size: 13px; padding-top: 6px; overflow-wrap: anywhere; }
+.set-row .values { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.set-row .values > input, .set-row .values > select, .set-row .values > .lookup { flex: 1 1 160px; }
+.set-row .lookup { display: flex; flex-wrap: wrap; gap: 4px; }
+.set-row .lookup > * { flex: 1 1 120px; }
+.set-row .fixed-value { font-size: 13px; padding-top: 6px; gap: 4px 12px; }
+.set-row .error { grid-column: 2 / -1; color: var(--error); font-size: 13px; }
+.add-field { width: auto; max-width: 100%; }
+@media (max-width: 640px) {
+  .set-row { grid-template-columns: minmax(0, 1fr) 32px; }
+  .set-label { grid-column: 1; padding-top: 0; }
+  .set-row .values { grid-column: 1; }
+  .set-row > .remove { grid-column: 2; grid-row: 1 / span 2; }
+  .set-row .error { grid-column: 1 / -1; }
 }
 
 /* groups and rows */

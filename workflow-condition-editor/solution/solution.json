@@ -46,6 +46,13 @@
       "displayName": "Workflow Condition Editor: step outline reader"
     },
     {
+      "name": "afg_/workflowconditions/lib/stepedits.js",
+      "file": "src/lib/stepedits.js",
+      "type": 3,
+      "id": "6f24419b-75ad-4829-9fd5-0f7debce2277",
+      "displayName": "Workflow Condition Editor: Create and Update step writer"
+    },
+    {
       "name": "afg_/workflowconditions/lib/catalog.js",
       "file": "src/lib/catalog.js",
       "type": 3,

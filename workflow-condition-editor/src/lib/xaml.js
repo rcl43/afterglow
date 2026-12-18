@@ -165,9 +165,16 @@ export function relatedEntityExpr(lookupAttribute, table) {
  *         "unsupported" (shown read-only, with reason)
  */
 export function readWorkflow(xaml) {
-  const doc = new DOMParser().parseFromString(String(xaml || ""), "application/xml");
-  if (doc.getElementsByTagName("parsererror").length || !doc.documentElement || doc.documentElement.localName !== "Activity") {
-    throw new Error("The workflow definition isn't valid XAML.");
+  const text = String(xaml ?? "").replace(/^\uFEFF/, "");
+  if (!text.trim()) throw new Error("Dataverse returned an empty definition for this workflow, so there's nothing to edit.");
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  const error = doc.getElementsByTagName("parsererror")[0];
+  if (error) {
+    const detail = (error.textContent || "").replace(/\s+/g, " ").trim().slice(0, 240);
+    throw new Error(`The workflow definition isn't valid XAML (${text.length} characters, starting "${text.slice(0, 40)}"). The parser said: ${detail}`);
+  }
+  if (!doc.documentElement || doc.documentElement.localName !== "Activity") {
+    throw new Error(`The workflow definition isn't classic workflow XAML: its root element is <${doc.documentElement ? doc.documentElement.nodeName : "none"}>, not <Activity>.`);
   }
   const root = doc.documentElement;
   const missing = REQUIRED_PREFIXES.filter((p) => !root.lookupNamespaceURI(p));

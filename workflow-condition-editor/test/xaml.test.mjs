@@ -164,7 +164,10 @@ test("won't edit branches it doesn't understand", () => {
 });
 
 test("refuses XAML it can't safely write", () => {
-  assert.throws(() => readWorkflow("<not xaml"), /isn't valid XAML/);
+  assert.throws(() => readWorkflow("<not xaml"), /isn't valid XAML \(9 characters, starting "<not xaml"\)\. The parser said: ./);
+  assert.throws(() => readWorkflow(null), /empty definition/);
+  assert.throws(() => readWorkflow("<Workflow />"), /root element is <Workflow>/);
+  assert.equal(readWorkflow(`\uFEFF${SAMPLE}`).steps.length, 3, "a byte order mark is fine");
   const noPrefix = SAMPLE.replace(' xmlns:mxsq="', ' xmlns:other="');
   const wf = readWorkflow(noPrefix.replace(/mxsq:/g, "other:"));
   assert.equal(wf.editable, false);

@@ -1,0 +1,17 @@
+{
+  "name": "afterglow-workflow-condition-editor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Edit classic workflow conditions and the Record fields change list without the XSLT-based designer dialogs.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "build": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

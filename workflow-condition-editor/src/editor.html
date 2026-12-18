@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workflow conditions</title>
+  <link rel="stylesheet" href="editor.css">
+  <script type="module" src="editor.js"></script>
+</head>
+<body>
+  <main id="app" aria-busy="true">
+    <header class="bar">
+      <div class="heading">
+        <h1 id="title">Workflow conditions</h1>
+        <p id="subtitle" class="meta"></p>
+      </div>
+      <div id="header-actions" class="tools" hidden>
+        <button id="download" type="button" class="quiet">Download original XAML</button>
+        <button id="other" type="button" class="quiet">Open another workflow</button>
+      </div>
+    </header>
+
+    <section id="picker" class="sheet" hidden>
+      <h2>Pick a classic workflow</h2>
+      <p class="hint">Only classic background and real-time workflows are listed. Dialogs, actions and business rules aren't.</p>
+      <input id="workflow-filter" type="search" placeholder="Search by name or table" autocomplete="off" aria-label="Search workflows">
+      <ul id="workflow-list" class="picks" aria-label="Classic workflows"></ul>
+    </section>
+
+    <div id="editor" class="layout" hidden>
+      <p id="notice" class="notice" role="note" hidden></p>
+
+      <section class="panel trigger" aria-labelledby="trigger-heading">
+        <h2 id="trigger-heading">Start when</h2>
+        <p id="trigger-other" class="hint"></p>
+        <label class="switch"><input id="trigger-on" type="checkbox"> <span>Record fields change</span></label>
+        <div id="trigger-fields" hidden>
+          <p id="trigger-summary" class="hint"></p>
+          <div id="trigger-chosen" class="chips" aria-label="Columns that start the workflow"></div>
+          <input id="trigger-filter" type="search" placeholder="Find a column" autocomplete="off" aria-label="Find a column">
+          <div id="trigger-list" class="columns" role="group" aria-label="All columns"></div>
+        </div>
+      </section>
+
+      <section class="conditions" aria-labelledby="conditions-heading">
+        <h2 id="conditions-heading" class="visually-hidden">Conditions</h2>
+        <div id="steps"></div>
+      </section>
+    </div>
+
+    <footer id="savebar" class="savebar">
+      <p id="status" role="status" aria-live="polite"></p>
+      <div id="save-tools" class="tools" hidden>
+        <span id="pending" class="pending"></span>
+        <button id="discard" type="button" class="quiet" disabled>Discard changes</button>
+        <button id="save" type="button" class="primary" disabled>Save</button>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

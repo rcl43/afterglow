@@ -1,0 +1,98 @@
+{
+  "uniqueName": "AfterglowWorkflowConditionEditor",
+  "displayName": "Afterglow Workflow Condition Editor",
+  "description": "Edit classic workflow check and wait conditions and the Record fields change list without the XSLT-based designer dialogs.",
+  "version": "1.0.0.0",
+  "publisher": {
+    "uniqueName": "afterglow",
+    "displayName": "Afterglow",
+    "prefix": "afg",
+    "optionValuePrefix": 27431
+  },
+  "webResources": [
+    {
+      "name": "afg_/workflowconditions/editor.html",
+      "file": "src/editor.html",
+      "type": 1,
+      "id": "e6f3bb20-b4a4-401c-ae98-eb84320f248a",
+      "displayName": "Workflow Condition Editor"
+    },
+    {
+      "name": "afg_/workflowconditions/editor.css",
+      "file": "src/editor.css",
+      "type": 2,
+      "id": "bd30a3d3-add4-4813-be47-e021b86d3eda",
+      "displayName": "Workflow Condition Editor: styles"
+    },
+    {
+      "name": "afg_/workflowconditions/editor.js",
+      "file": "src/editor.js",
+      "type": 3,
+      "id": "99151b42-857c-4e1a-8b0d-523d5eca147a",
+      "displayName": "Workflow Condition Editor: page script"
+    },
+    {
+      "name": "afg_/workflowconditions/lib/xaml.js",
+      "file": "src/lib/xaml.js",
+      "type": 3,
+      "id": "67bef165-6446-404c-a427-b5dcca53c8b5",
+      "displayName": "Workflow Condition Editor: XAML reader and writer"
+    },
+    {
+      "name": "afg_/workflowconditions/lib/steps.js",
+      "file": "src/lib/steps.js",
+      "type": 3,
+      "id": "e8887387-4caf-4da6-ad43-43c3a3f72a3c",
+      "displayName": "Workflow Condition Editor: step outline reader"
+    },
+    {
+      "name": "afg_/workflowconditions/lib/stepedits.js",
+      "file": "src/lib/stepedits.js",
+      "type": 3,
+      "id": "6f24419b-75ad-4829-9fd5-0f7debce2277",
+      "displayName": "Workflow Condition Editor: Create and Update step writer"
+    },
+    {
+      "name": "afg_/workflowconditions/lib/catalog.js",
+      "file": "src/lib/catalog.js",
+      "type": 3,
+      "id": "a4be8c43-1ca0-4485-a851-406f05851215",
+      "displayName": "Workflow Condition Editor: operators and values"
+    },
+    {
+      "name": "afg_/workflowconditions/lib/triggers.js",
+      "file": "src/lib/triggers.js",
+      "type": 3,
+      "id": "28d5ecb9-184b-4e26-a1bf-b68faf621dec",
+      "displayName": "Workflow Condition Editor: trigger fields"
+    },
+    {
+      "name": "afg_/workflowconditions/lib/save.js",
+      "file": "src/lib/save.js",
+      "type": 3,
+      "id": "51044abd-6dd1-4777-9cd3-98b9f9d97b8e",
+      "displayName": "Workflow Condition Editor: safe save"
+    },
+    {
+      "name": "afg_/workflowconditions/lib/dataverse.js",
+      "file": "src/lib/dataverse.js",
+      "type": 3,
+      "id": "87609de4-1549-43cc-83e9-b65447078e28",
+      "displayName": "Workflow Condition Editor: Dataverse helpers"
+    },
+    {
+      "name": "afg_/workflowconditions/lib/launch.js",
+      "file": "src/lib/launch.js",
+      "type": 3,
+      "id": "0d6b7cd0-155f-48e1-9758-5dceedd60727",
+      "displayName": "Workflow Condition Editor: launch parameters"
+    },
+    {
+      "name": "afg_/workflowconditions/lib/bridge.js",
+      "file": "src/lib/bridge.js",
+      "type": 3,
+      "id": "b79d670a-578d-46f3-ba78-edd24bf383b0",
+      "displayName": "Workflow Condition Editor: XrmToolBox bridge"
+    }
+  ]
+}

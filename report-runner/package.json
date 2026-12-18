@@ -1,0 +1,17 @@
+{
+  "name": "afterglow-report-runner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Run pre-filtered SSRS reports in Dataverse online without the legacy XSLT report viewer.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "build": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

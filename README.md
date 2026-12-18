@@ -20,7 +20,8 @@ Afterglow rebuilds the pieces we still need on top of the Dataverse Web API, wit
 
 ## Status
 
-Planning. None of the tools are built yet. Each folder's README describes its scope.
+- `report-runner`: first version built, not yet tested in a live environment. See its README.
+- `dashboard-editor`, `workflow-condition-editor`: planning. Each folder's README describes its scope.
 
 ## Background
 

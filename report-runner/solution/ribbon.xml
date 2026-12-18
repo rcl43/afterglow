@@ -1,0 +1,109 @@
+<RibbonDiffXml>
+  <CustomActions>
+    <CustomAction Id="afg.ReportRunner.Form.CustomAction" Location="Mscrm.Form.{!EntityLogicalName}.MainTab.ExportData.Controls._children" Sequence="5">
+      <CommandUIDefinition>
+        <Button Id="afg.ReportRunner.Form.Button" Command="afg.ReportRunner.Form.Command" Sequence="5" TemplateAlias="o2"
+                LabelText="$LocLabels:afg.ReportRunner.Label" ToolTipTitle="$LocLabels:afg.ReportRunner.Label"
+                ToolTipDescription="$LocLabels:afg.ReportRunner.ToolTip" ModernImage="Report" />
+      </CommandUIDefinition>
+    </CustomAction>
+    <CustomAction Id="afg.ReportRunner.HomepageGrid.CustomAction" Location="Mscrm.HomepageGrid.{!EntityLogicalName}.MainTab.ExportData.Controls._children" Sequence="5">
+      <CommandUIDefinition>
+        <Button Id="afg.ReportRunner.HomepageGrid.Button" Command="afg.ReportRunner.HomepageGrid.Command" Sequence="5" TemplateAlias="o2"
+                LabelText="$LocLabels:afg.ReportRunner.Label" ToolTipTitle="$LocLabels:afg.ReportRunner.Label"
+                ToolTipDescription="$LocLabels:afg.ReportRunner.ToolTip" ModernImage="Report" />
+      </CommandUIDefinition>
+    </CustomAction>
+    <CustomAction Id="afg.ReportRunner.SubGrid.CustomAction" Location="Mscrm.SubGrid.{!EntityLogicalName}.MainTab.ExportData.Controls._children" Sequence="5">
+      <CommandUIDefinition>
+        <Button Id="afg.ReportRunner.SubGrid.Button" Command="afg.ReportRunner.SubGrid.Command" Sequence="5" TemplateAlias="o2"
+                LabelText="$LocLabels:afg.ReportRunner.Label" ToolTipTitle="$LocLabels:afg.ReportRunner.Label"
+                ToolTipDescription="$LocLabels:afg.ReportRunner.ToolTip" ModernImage="Report" />
+      </CommandUIDefinition>
+    </CustomAction>
+  </CustomActions>
+  <Templates>
+    <RibbonTemplates Id="Mscrm.Templates" />
+  </Templates>
+  <CommandDefinitions>
+    <CommandDefinition Id="afg.ReportRunner.Form.Command">
+      <EnableRules>
+        <EnableRule Id="afg.ReportRunner.Form.NotNew" />
+        <EnableRule Id="afg.ReportRunner.Form.HasReports" />
+      </EnableRules>
+      <DisplayRules />
+      <Actions>
+        <JavaScriptFunction Library="$webresource:afg_/reportrunner/command.js" FunctionName="Afterglow.ReportRunner.runFromForm">
+          <CrmParameter Value="PrimaryControl" />
+        </JavaScriptFunction>
+      </Actions>
+    </CommandDefinition>
+    <CommandDefinition Id="afg.ReportRunner.HomepageGrid.Command">
+      <EnableRules>
+        <EnableRule Id="afg.ReportRunner.Grid.AnyOrNoSelection" />
+        <EnableRule Id="afg.ReportRunner.Grid.HasReports" />
+      </EnableRules>
+      <DisplayRules />
+      <Actions>
+        <JavaScriptFunction Library="$webresource:afg_/reportrunner/command.js" FunctionName="Afterglow.ReportRunner.runFromGrid">
+          <CrmParameter Value="SelectedControl" />
+          <CrmParameter Value="SelectedControlSelectedItemIds" />
+          <CrmParameter Value="SelectedEntityTypeName" />
+          <StringParameter Value="grid" />
+        </JavaScriptFunction>
+      </Actions>
+    </CommandDefinition>
+    <CommandDefinition Id="afg.ReportRunner.SubGrid.Command">
+      <EnableRules>
+        <EnableRule Id="afg.ReportRunner.Grid.AnyOrNoSelection" />
+        <EnableRule Id="afg.ReportRunner.Grid.HasReports" />
+      </EnableRules>
+      <DisplayRules />
+      <Actions>
+        <JavaScriptFunction Library="$webresource:afg_/reportrunner/command.js" FunctionName="Afterglow.ReportRunner.runFromGrid">
+          <CrmParameter Value="SelectedControl" />
+          <CrmParameter Value="SelectedControlSelectedItemIds" />
+          <CrmParameter Value="SelectedEntityTypeName" />
+          <StringParameter Value="subgrid" />
+        </JavaScriptFunction>
+      </Actions>
+    </CommandDefinition>
+  </CommandDefinitions>
+  <RuleDefinitions>
+    <TabDisplayRules />
+    <DisplayRules />
+    <EnableRules>
+      <EnableRule Id="afg.ReportRunner.Form.NotNew">
+        <FormStateRule State="Create" InvertResult="true" />
+      </EnableRule>
+      <!-- Unified Interface hides grid commands that have no selection rule once rows are selected. Minimum 0 keeps the button with or without a selection. -->
+      <EnableRule Id="afg.ReportRunner.Grid.AnyOrNoSelection">
+        <SelectionCountRule AppliesTo="SelectedEntity" Minimum="0" />
+      </EnableRule>
+      <EnableRule Id="afg.ReportRunner.Form.HasReports">
+        <CustomRule Library="$webresource:afg_/reportrunner/command.js" FunctionName="Afterglow.ReportRunner.hasReports" Default="false">
+          <CrmParameter Value="PrimaryEntityTypeName" />
+          <IntParameter Value="2" />
+        </CustomRule>
+      </EnableRule>
+      <EnableRule Id="afg.ReportRunner.Grid.HasReports">
+        <CustomRule Library="$webresource:afg_/reportrunner/command.js" FunctionName="Afterglow.ReportRunner.hasReports" Default="false">
+          <CrmParameter Value="SelectedEntityTypeName" />
+          <IntParameter Value="3" />
+        </CustomRule>
+      </EnableRule>
+    </EnableRules>
+  </RuleDefinitions>
+  <LocLabels>
+    <LocLabel Id="afg.ReportRunner.Label">
+      <Titles>
+        <Title description="Run report" languagecode="1033" />
+      </Titles>
+    </LocLabel>
+    <LocLabel Id="afg.ReportRunner.ToolTip">
+      <Titles>
+        <Title description="Run a report on the selected records, without the legacy report viewer." languagecode="1033" />
+      </Titles>
+    </LocLabel>
+  </LocLabels>
+</RibbonDiffXml>
